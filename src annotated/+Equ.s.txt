@@ -1,0 +1,2759 @@
+
+		IFND	EZFlag		; Only supply the default if the build has not defined EZFlag.
+EZFlag		set	0		; Default value for this build-time conditional flag.
+		ENDC
+*
+Switcher_Signal	equ	24	; Signal bit index; Send_Switcher converts it to an Exec signal mask.
+Except_Signal	equ	26	; Declared signal value; no use found in the searched source tree.
+*
+***********************************************************
+*
+*		AMOSPro EQUATES DEFINITION
+*
+*		By Francois Lionet
+*		AMOS (c) 1990-1992 Europress Software Ltd.
+*
+*		Last change 23/09/1992
+*
+***********************************************************
+*	This file contains all the equates of the AMOSPro
+* programs and extension.
+* Be patient, we will soon (I hope) publish informations
+* about the functions of the amos.library.
+***********************************************************
+* 	Only for multi-lingual readers: half english
+* half french. That's Europe!
+***********************************************************
+*
+*  Published under the MIT Licence
+*
+*  Copyright (c) 1992 Europress Software
+*  Copyright (c) 2020 Francois Lionet
+*
+*  Permission is hereby granted, free of charge, to any person
+*  obtaining a copy of this software and associated documentation
+*  files (the "Software"), to deal in the Software without
+*  restriction, including without limitation the rights to use,
+*  copy, modify, merge, publish, distribute, sublicense, and/or
+*  sell copies of the Software, and to permit persons to whom the
+*  Software is furnished to do so, subject to the following
+*  conditions:
+*
+*  The above copyright notice and this permission notice shall be
+*  included in all copies or substantial portions of the Software.
+*
+*  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+*  EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+*  OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+*  NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+*  HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+*  WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+*  ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR
+*  THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+*
+***********************************************************
+
+BFORM_ILBM	equ	%00000001	; Bit mask for the ILBM bitmap form.
+BFORM_ACBM	equ	%00000010	; Bit mask for the ACBM bitmap form.
+BFORM_ANIM	equ	%00000100	; Bit mask for the ANIM animation form.
+; The BCHUNK values are sequential chunk selectors; consumers were not found in the searched source.
+BCHUNK_BMHD	equ	0		; Bitmap header chunk selector.
+BCHUNK_CAMG	equ	1		; Amiga display-mode chunk selector.
+BCHUNK_CMAP	equ	2		; Colour-map chunk selector.
+BCHUNK_CCRT	equ	3		; Colour-cycling range chunk selector.
+BCHUNK_BODY	equ	4		; Image-data chunk selector.
+BCHUNK_AMSC	equ	5		; AMSC chunk selector; format-specific meaning not established here.
+BCHUNK_ABIT	equ	6		; ABIT chunk selector; format-specific meaning not established here.
+
+EntNul:		equ $80000000	; Sentinel for a null/omitted value; also the signed 32-bit minimum.
+
+Circuits:	equ $dff000	; Base address of the Amiga custom-chip register block; offsets are defined below.
+
+; These offsets are relative to Circuits ($DFF000).
+IntReq:		equ $9c		; INTREQ: interrupt-request control register.
+IntEna:		equ $9a		; INTENA: interrupt-enable control register.
+DmaCon:		equ $96		; DMACON: DMA channel control register.
+DmaConR:	equ $02		; DMACONR: read DMA control/status, including the blitter-busy bit.
+
+Color00:	equ $180	; Offset of colour-register 0 (the first palette entry).
+VhPosR:		equ $6		; Read-only vertical/horizontal beam-position register offset.
+
+; Copper
+Cop1lc:		equ $80		; Copper list 1 address register pair (high word at this offset).
+Cop2lc:		equ $84		; Copper list 2 address register pair (high word at this offset).
+CopJmp1:	equ $88		; Write strobe: restart Copper from the address in Cop1lc.
+CopJmp2:	equ $8a		; Write strobe: restart Copper from the address in Cop2lc.
+
+; Souris
+; CiaAprA is an absolute CIA address; the remaining offsets are relative to Circuits.
+CiaAprA:	equ $bfe001	; CIA-A port A data register (PRA).
+Joy0Dat:	equ $a		; JOY0DAT: read joystick/mouse position data for port 0.
+Joy1Dat:	equ $c		; JOY1DAT: read joystick/mouse position data for port 1.
+JoyTest:	equ $36		; JOYTEST: write joystick test values.
+PotGo:		equ $34		; POTGO: set potentiometer-port data and direction.
+PotGoR:		equ $16		; POTGOR: read potentiometer-port status.
+Pot0Dat:	equ $12		; POT0DAT: read potentiometer counters for port 0.
+Pot1Dat:	equ $14		; POT1DAT: read potentiometer counters for port 1.
+
+; Bitplanes
+; These custom-chip register offsets are relative to Circuits ($DFF000).
+BplCon0:	equ $100	; BPLCON0: bitplane/display-mode control.
+BplCon1:	equ $102	; BPLCON1: bitplane horizontal scroll control.
+BplCon2:	equ $104	; BPLCON2: playfield/bitplane and sprite priority control.
+Bpl1PtH:	equ $0e0	; BPL1PTH: high word of bitplane 1's DMA pointer.
+Bpl1PtL:	equ $0e2	; BPL1PTL: low word of bitplane 1's DMA pointer.
+Bpl1Mod:	equ $108	; BPL1MOD: modulo added to odd bitplane pointers after each line.
+Bpl2Mod:	equ $10a	; BPL2MOD: modulo added to even bitplane pointers after each line.
+DiwStrt:	equ $08e	; DIWSTRT: display-window start position.
+DiwStop:	equ $090	; DIWSTOP: display-window stop position.
+DdfStrt:	equ $092	; DDFSTRT: bitplane DMA data-fetch start position.
+DdfStop:	equ $094	; DDFSTOP: bitplane DMA data-fetch stop position.
+
+; Blitter
+; These custom-chip register offsets are relative to Circuits ($DFF000).
+BltSize:	equ $058	; BLTSIZE: blit width/height; writing starts the blit.
+BltAdA:		equ $050	; BLTAPTH/L: high/low words of blitter channel A's address.
+BltAdB:		equ $04c	; BLTBPTH/L: high/low words of blitter channel B's address.
+BltAdC:		equ $048	; BLTCPTH/L: high/low words of blitter channel C's address.
+BltAdD:		equ $054	; BLTDPTH/L: high/low words of blitter channel D's address.
+BltModA:	equ $064	; BLTAMOD: row modulo for channel A.
+BltModB:	equ $062	; BLTBMOD: row modulo for channel B.
+BltModC:	equ $060	; BLTCMOD: row modulo for channel C.
+BltModD:	equ $066	; BLTDMOD: row modulo for channel D.
+BltCon0:	equ $040	; BLTCON0: channel enables, A shift and minterm operation.
+BltCon1:	equ $042	; BLTCON1: B shift, descending mode, fill options and other controls.
+BltDatA:	equ $074	; BLTADAT: channel A data when its DMA input is disabled.
+BltDatB:	equ $072	; BLTBDAT: channel B data when its DMA input is disabled.
+BltDatC:	equ $070	; BLTCDAT: channel C data when its DMA input is disabled.
+BltDatD:	equ $000	; BLTDDAT: channel D data register.
+BltMaskG:	equ $044	; BLTAFWM: first-word mask for channel A (gauche/left).
+BltMaskD:	equ $046	; BLTALWM: last-word mask for channel A (droite/right).
+
+;-------------> WFlags
+; T_WFlags is a byte-wide software flag word in the AMOS window state area.
+WFlag_AA	equ 	0	; Amiga graphics mode is present; also selects LoadView switching setup.
+WFlag_Event	equ	1	; One or more relevant Intuition events were observed.
+WFlag_AmigaA	equ	2	; AMIGA-A key press or switch request is pending.
+WFlag_WBClosed	equ	3	; Workbench was closed for AMOS display switching.
+WFlag_LoadView	equ	4	; Switching uses LoadView(0) and a temporary low-resolution screen.
+
+;-------------> Systeme
+		IFND	ExecBase
+ExecBase:	equ 4
+		ENDC
+; ExecBase is also the absolute address of the Exec library-base pointer.
+StartList:	equ 38		; Historical StartList selector; its exact structure is not established here.
+Forbid:		equ -132	; Exec LVO: temporarily forbid task rescheduling.
+Permit:		equ -138	; Exec LVO: release a previous Forbid state.
+; Graphics-library blitter ownership is kept separate from plain memory allocation.
+OwnBlitter:	equ -30-426	; Graphics LVO: obtain exclusive blitter ownership.
+DisOwnBlitter:	equ -30-432	; Graphics LVO: release exclusive blitter ownership.
+WaitBlit:	equ -228		; Graphics LVO used to wait for blitter completion.
+OpenLib:	equ -552		; Exec LVO: open a named library.
+CloseLib:	equ -414		; Exec LVO: close a previously opened library.
+; Memory requirements are bit masks: CHIP and FAST select type, CLEAR requests initialization,
+; PUBLIC permits normal task access, and TOTAL requests the total amount available.
+AllocMem:	equ -198		; Exec LVO: allocate memory with a size/type mask.
+AvailMem:	equ -216		; Exec LVO: report available memory for a requirements mask.
+FreeMem:	equ -210		; Exec LVO: release a memory block and its known size.
+Chip:		equ $02		; AllocMem/AvailMem requirement bit for chip memory.
+Fast:		equ $04		; AllocMem/AvailMem requirement bit for fast memory.
+Clear:		equ $10000	; Allocation requirement bit for a cleared block.
+Public:		equ $01		; Allocation requirement bit for public memory.
+Total		equ $80000	; AvailMem requirement asking for the total amount available.
+SetFunction:	equ -420		; Exec LVO: replace a library vector and return the old function.
+CloseWB:	equ -78		; Intuition library offset used to close Workbench.
+FindTask:	equ -294		; Exec LVO: find a task by name or the caller's task.
+AddPort:	equ -354		; Exec LVO: add a public message port to the system list.
+RemPort:	equ -360		; Exec LVO: remove a public message port from the system list.
+OpenDev:	equ -444		; Exec LVO: open a device and initialize an I/O request.
+CloseDev:	equ -450		; Exec LVO: close a previously opened device.
+DoIO:		equ -456		; Exec I/O vector: send a request and wait synchronously.
+SendIO:		equ -462		; Exec I/O vector: start a request asynchronously.
+
+;-------------> Intuition
+OpenScreen:	equ -198	; Intuition LVO: open a Screen from a NewScreen description.
+CloseScreen:	equ -66	; Intuition LVO: close a Screen and its associated resources.
+ScreenToBack:	equ -$F6	; Intuition LVO: move a screen behind the other screens.
+OpenWindow:	equ -204	; Intuition LVO: open a Window from a NewWindow description.
+CloseWindow:	equ -72	; Intuition LVO: close a Window.
+
+;-------------> Graphics and Layers libraries
+LoadView:	equ -$DE	; Graphics.library LVO: activate a View; the traced AMOS call passes NULL in A1.
+CUFLayer:	equ -36	; Layers.library LVO: CreateUpfrontLayer, a named but short form in this equate file.
+DelLayer:	equ -90	; Layers.library LVO: DeleteLayer.
+
+;-------------> Graphic library
+InitRastPort:	equ -198	; Graphics LVO: initialize a RastPort drawing context.
+InitTmpRas:	equ -$1d4	; Graphics LVO: initialize a temporary raster and its work buffer.
+TextLength:	equ -54		; Graphics LVO: measure text width in the current font.
+Text:		equ -60		; Graphics LVO: draw text at the RastPort's current position.
+SetFont:	equ -66		; Graphics LVO: select a font for a RastPort.
+OpenFont:	equ -72		; Graphics LVO: find and open a matching font already in memory.
+CloseFont:	equ -78		; Graphics LVO: close an opened font.
+AskSoftStyle:	equ -84		; Graphics LVO: query the current font's available soft-style bits.
+SetSoftStyle:	equ -90		; Graphics LVO: set selected soft text-style bits.
+RMove:		equ -240	; Graphics Move LVO: change the RastPort's current drawing position.
+RDraw:		equ -246	; Graphics Draw LVO: draw a line from the current position.
+DrawEllipse:	equ -$b4	; Graphics LVO: draw an ellipse outline.
+AreaEllipse:	equ -$ba	; Graphics LVO: add an ellipse to the area-fill buffer.
+AreaMove:	equ -252	; Graphics LVO: start an area-fill outline at a position.
+AreaDraw:	equ -258	; Graphics LVO: add a line segment to the area-fill buffer.
+AreaEnd:	equ -264	; Graphics LVO: fill the buffered area outlines and ellipses.
+InitArea:	equ -282	; Graphics LVO: initialize an AreaInfo and its vector buffer.
+RectFill:	equ -306	; Graphics LVO: fill a rectangle in a RastPort.
+ReadPixel:	equ -318	; Graphics LVO: read a pixel's pen value.
+WritePixel:	equ -324	; Graphics LVO: draw a pixel at a specified position.
+Flood:		equ -330	; Graphics LVO: flood-fill an area from a starting pixel.
+PolyDraw:	equ -336	; Graphics LVO: draw connected lines using a coordinate table.
+ScrollRaster:	equ -396	; Graphics LVO: scroll a rectangle within a RastPort.
+AskFont:	equ -474	; Graphics LVO: get the current font's text attributes.
+AddFont:	equ -480	; Graphics LVO: add a font to the system font list.
+RemFont:	equ -486	; Graphics LVO: remove a font from the system font list.
+ClipBlit:	equ -552	; Graphics LVO: blit between RastPorts, accounting for layers and clipping.
+BltBitMap:	equ -30		; Graphics LVO: blit a rectangular region between BitMaps.
+SetAPen:	equ -342	; Graphics LVO: set the RastPort's foreground pen.
+SetBPen:	equ -348	; Graphics LVO: set the RastPort's background pen.
+SetDrMd:	equ -354	; Graphics LVO: set the RastPort's drawing mode.
+; The final two vectors belong to diskfont.library, not graphics.library.
+AvailFonts:	equ -$24	; Diskfont LVO: list available memory and/or disk fonts.
+OpenDiskFont	equ -$1e	; Diskfont LVO: open a matching disk font, loading it if needed.
+
+;-------------> Dos
+Input:		equ -54		; DOS LVO: get the program's initial input handle; do not close it.
+WaitChar:	equ -204	; DOS WaitForChar LVO: wait for terminal input, with a microsecond timeout.
+Read:		equ -42		; DOS LVO: read bytes from an open file handle into a buffer.
+
+; Execall expands to an Exec library call: \1 is the supplied vector offset.
+; The caller supplies arguments as required by that function; A6 is not saved.
+Execall:	MACRO
+		move.l	$4.w,a6		; Load the ExecBase pointer stored at address $00000004.
+		jsr	\1(a6)		; Call the supplied LVO relative to ExecBase.
+		ENDM
+; Call graphics.library at the supplied vector offset \1 using the base in A5's data area.
+; Restoring D0 discards any result returned there; memory effects of the call remain.
+GfxCa5		MACRO
+		movem.l	d0/d1/a0/a1/a6,-(sp)	; Save the caller's registers on the stack.
+		move.l	T_GfxBase(a5),a6	; Load the graphics.library base into A6.
+		jsr	\1(a6)			; Call the supplied graphics LVO.
+		movem.l	(sp)+,d0/d1/a0/a1/a6	; Restore the saved register values.
+		ENDM
+
+*************** COPIE
+; Copy a zero-terminated byte string from A0 to A1, including the terminating zero.
+; Both pointers advance past the terminator; the caller must provide enough space.
+; \@ gives each macro expansion its own loop label.
+CoCopy		MACRO
+.Loop\@		move.b	(a0)+,(a1)+	; Copy one byte; MOVE sets Z when that byte is zero.
+		bne.s	.Loop\@		; Z=0: continue until the terminating zero is copied.
+		ENDM
+*************** DOS
+; Call dos.library at the supplied vector offset \1; arguments depend on the function.
+; A6 is restored afterward, and any result returned in D0 remains available.
+DosCall		MACRO
+		move.l	a6,-(sp)	; Save the caller's A6.
+		move.l	DosBase(a5),a6	; Load the dos.library base from the A5 data area.
+		jsr	\1(a6)		; Call the supplied DOS LVO.
+		move.l	(sp)+,a6	; Restore the caller's A6.
+		ENDM
+DosOpen:	equ -30		; DOS Open LVO: open a file and return its handle.
+DosClose:	equ -36		; DOS Close LVO: close an open file handle.
+DosRead:	equ -42		; DOS Read LVO: read bytes from a file handle.
+DosWrite:	equ -48		; DOS Write LVO: write bytes to a file handle.
+DosSeek:	equ -66		; DOS Seek LVO: change a file position and return the previous position.
+DosDel:		equ -72		; DOS DeleteFile LVO: delete a file or directory.
+DosRen:		equ -78		; DOS Rename LVO: rename a file or directory.
+DosLock:	equ -84		; DOS Lock LVO: obtain a file or directory lock.
+DosUnLock:	equ -90		; DOS UnLock LVO: release a lock.
+DosDupLock:	equ -96		; DOS DupLock LVO: obtain a duplicate of a shared lock.
+DosExam:	equ -102	; DOS Examine LVO: get information about a locked object.
+DosExNext:	equ -108	; DOS ExNext LVO: examine the next entry in a directory.
+Dosinfo:	equ -114	; DOS Info LVO: get disk information for a lock.
+DosMkDir:	equ -120	; DOS CreateDir LVO: create a directory and return its lock.
+DosCuDir:	equ -126	; DOS CurrentDir LVO: change the current directory and return the old lock.
+DosIOErr:	equ -132	; DOS IoErr LVO: get additional error information or a secondary result.
+DosDProc:	equ -174	; DOS DeviceProc LVO: find the handler message port for a name.
+DosParent:	equ -210	; DOS ParentDir LVO: obtain a lock on the parent directory.
+DosLoadSeg:	equ -150	; DOS LoadSeg LVO: load and relocate a segment list.
+DosULoadSeg:	equ -156	; DOS UnLoadSeg LVO: release a loaded segment list.
+DosWChar:	equ -204	; DOS WaitForChar LVO: wait for terminal input with a timeout.
+
+*************** FLOAT
+; mathffp.library vectors use Motorola Fast Floating Point (FFP).
+SPFix:		equ -30		; Convert FFP to an integer, truncating the fractional part.
+SPFlt:		equ -36		; Convert an integer to FFP.
+SPCmp:		equ -42		; Compare two FFP values; FD and AutoDoc disagree on argument order.
+SPTst:		equ -48		; Compare an FFP value with zero.
+SPAbs:		equ -54		; Calculate the absolute value.
+SPNeg:		equ -60		; Negate a value.
+SPAdd:		equ -66		; Add two values.
+SPSub:		equ -72		; Subtract two values.
+SPMul:		equ -78		; Multiply two values.
+SPDiv:		equ -84		; Divide two values.
+SPFloor:	equ -90		; Round down to an integral value represented in FFP.
+SPCeil:		equ -96		; Round up to an integral value represented in FFP.
+
+; mathtrans.library vectors use a different library base from mathffp.library.
+SPATan:		equ -30		; Calculate the arctangent.
+SPSin:		equ -36		; Calculate the sine.
+SPCos:		equ -42		; Calculate the cosine.
+SPTan:		equ -48		; Calculate the tangent.
+SPSinCos:	equ -54		; Calculate sine and cosine.
+SPSinH:		equ -60		; Calculate the hyperbolic sine.
+SPCosH:		equ -66		; Calculate the hyperbolic cosine.
+SPTanH:		equ -72		; Calculate the hyperbolic tangent.
+SPExp:		equ -78		; Calculate the exponential, e raised to the argument.
+SPLog:		equ -84		; Calculate the natural logarithm.
+SPPow:		equ -90		; Raise a base to a power.
+SPSqrt:		equ -96		; Calculate the square root.
+SPTIeee:	equ -102	; Convert FFP to IEEE single precision.
+SPFIeee:	equ -108	; Convert IEEE single precision to FFP.
+SPASin:		equ -114	; Calculate the arcsine.
+SPACos:		equ -120	; Calculate the arccosine.
+SPLog10:	equ -126	; Calculate the base-10 logarithm.
+
+*************** AMOS system library
+; These are AMOS jump-table indices, not Amiga OS LVO offsets.
+; SyCall uses index * 4 from T_SyVect; +W.s initializes it to the SyIn table.
+Inkey:		equ 0		; Read the next buffered key.
+ClearKey:	equ 1		; Clear the keyboard buffer.
+Shifts:		equ 2		; Get keyboard qualifier/shift state.
+Instant:	equ 3		; Test whether a key is currently pressed.
+KeyMap:		equ 4		; Key-map entry; ClKeyM currently returns without action.
+Joy:		equ 5		; Read joystick state for a port.
+PutKey:		equ 6		; Put a string into the keyboard buffer.
+Hide:		equ 7		; Hide the mouse pointer.
+Show:		equ 8		; Show the mouse pointer.
+ChangeM:	equ 9		; Change the mouse pointer image.
+XyMou:		equ 10		; Get mouse coordinates.
+XyHard:		equ 11		; Convert screen coordinates to hardware coordinates.
+XyScr:		equ 12		; Convert hardware coordinates to screen coordinates.
+MouseKey:	equ 13		; Get mouse button state.
+SetM:		equ 14		; Set the mouse position.
+ScIn:		equ 15		; Find the screen at a position.
+XyWin:		equ 16		; Convert screen coordinates to current-window coordinates.
+LimitM:		equ 17		; Limit mouse movement.
+ZoHd:		equ 18		; Find a zone using hardware coordinates.
+ResZone:	equ 19		; Reserve zone storage.
+RazZone:	equ 20		; Clear zones.
+SetZone:	equ 21		; Define a zone.
+GetZone:	equ 22		; Find the zone under the mouse.
+WaitVbl:	equ 23		; Wait for vertical blank synchronization.
+SetHs:		equ 24		; Display or position a hardware sprite.
+USetHs:		equ 25		; Remove a hardware sprite from display.
+SetFunk:	equ 26		; Set a function-key string.
+GetFunk:	equ 27		; Get a function-key string.
+AffHs:		equ 28		; Recalculate hardware sprite display.
+SetSpBank:	equ 29		; Set the sprite bank.
+NXYAHs:		equ 30		; Handle the SPRITE operation.
+XOffHs:		equ 31		; Turn off one hardware sprite.
+OffHs:		equ 32		; Turn off all hardware sprites.
+ActHs:		equ 33		; Update hardware sprites.
+SBufHs:		equ 34		; Set the sprite buffer size in lines.
+StActHs:	equ 35		; Stop hardware sprites without deactivating them.
+ReActHs:	equ 36		; Reactivate hardware sprites.
+StoreM:		equ 37		; Save mouse state and show the pointer.
+RecallM:	equ 38		; Restore saved mouse state.
+PriHs:		equ 39		; Set sprite/playfield priority.
+AMALTok:	equ 40		; Tokenize an AMAL program.
+AMALCre:	equ 41		; Create an AMAL channel/program.
+AMALMvO:	equ 42		; Control AMAL channels, including on/off/freeze.
+AMALDAll:	equ 43		; Remove all AMAL channels.
+AMAL:		equ 44		; Perform an animation step.
+AMALReg:	equ 45		; Access AMAL registers.
+AMALClr:	equ 46		; Clear AMAL channels and registers.
+AMALFrz:	equ 47		; Freeze AMAL.
+AMALUFrz:	equ 48		; Unfreeze AMAL.
+SetBob:		equ 49		; Set up a BOB.
+OffBob:		equ 50		; Turn off a BOB.
+OffBobS:	equ 51		; Turn off all BOBs.
+ActBob:		equ 52		; Update BOBs.
+AffBob:		equ 53		; Display BOBs.
+EffBob:		equ 54		; Erase BOBs.
+SyChip:		equ 55		; Allocate chip memory.
+SyFast:		equ 56		; Allocate memory via the FastMM helper.
+LimBob:		equ 57		; Set BOB movement limits.
+ZoGr:		equ 58		; Find a zone using graphics coordinates.
+SprGet:		equ 59		; Capture graphics for a sprite/BOB.
+MaskMk:		equ 60		; Calculate a sprite/BOB mask.
+SpotHot:	equ 61		; Set a sprite/BOB hotspot.
+ColBob:		equ 62		; Check BOB collisions.
+ColGet:		equ 63		; Query stored BOB/sprite collision results.
+ColSpr:		equ 64		; Check sprite collisions.
+SetSync:	equ 65		; Set synchronization on or off.
+Synchro:	equ 66		; Perform a synchronization step.
+PlaySet:	equ 67		; Set animation play parameters.
+XYBob:		equ 68		; Get BOB coordinates.
+XYSp:		equ 69		; Get sprite coordinates.
+PutBob:		equ 70		; Copy the BOB's BbDecor value into its BbECpt field.
+Patch:		equ 71		; Patch icon/BOB data.
+MouRel:		equ 72		; Check mouse-button release state.
+LimitMEc:	equ 73		; Limit the mouse to a screen.
+SyFree:		equ 74		; Free memory via the FreeMM helper.
+SetHCol:	equ 75		; Set hardware collision controls.
+GetHCol:	equ 76		; Get hardware collision results.
+MovOn:		equ 77		; Query movement/animation state.
+KeySpeed:	equ 78		; Set keyboard repeat timing.
+ChanA:		equ 79		; Query an AMAL channel's animation state.
+ChanM:		equ 80		; Query an AMAL channel's movement state.
+SPrio:		equ 81		; Set screen/playfield priority.
+GetDisc:	equ 82		; Get disk-drive state.
+RestartVBL	equ 83		; Restart the vertical-blank handler.
+StopVBL		equ 84		; Stop the vertical-blank handler.
+KeyWaiting	equ 85		(P) Une touche en attente? \ (P) Is a key waiting?
+MouScrFront	equ 86		(P) Souris dans ecran de front \ (P) Mouse in the front screen.
+MemReserve	equ 87		(P) Reservation memoire \ (P) Reserve memory.
+MemFree		equ 88		(P) Liberation memoire \ (P) Free memory.
+MemCheck	equ 89		(P) Verification memoire \ (P) Check memory; the non-debug entry does nothing.
+MemFastClear	equ 90		; Allocate cleared public memory; no FAST requirement is requested.
+MemChipClear	equ 91		; Allocate cleared public chip memory.
+MemFast		equ 92		; Allocate public memory; no FAST requirement is requested.
+MemChip		equ 93		; Allocate public chip memory.
+Send_FakeEvent	equ 94		Envoi d'un faux event clavier \ Send a fake keyboard event.
+; The SyIn target actually constructs a raw mouse event, contrary to the comment above.
+Test_Cyclique	equ 95		Tests cyclique AMOS \ Periodic AMOS checks.
+AddFlushRoutine	equ 96		Ajoute une routine flush \ Add a flush routine.
+MemFlush	equ 97		Force un flush memoire \ Force a memory flush.
+AddRoutine	equ 98		Ajoute une routine \ Add a routine.
+CallRoutines	equ 99		Appelle une liste de routines \ Call a list of routines.
+Request_OnOff	equ 100		Set requester AMOS/WB \ Set the AMOS/Workbench requester mode.
+; The requester mode also includes an off setting.
+
+; Call an AMOS system routine using the jump-table index supplied as \1.
+; A0 is not saved; arguments and results depend on the selected routine.
+SyCall:		MACRO
+		move.l	T_SyVect(a5),a0	; Load the AMOS system jump-table address.
+		jsr	\1*4(a0)	; Call the four-byte table entry for this index.
+		ENDM
+; Call AMOS system routine \1 with the effective address of \2 in A1.
+; A0 and the previous A1 are not saved.
+SyCalA:		MACRO
+		lea	\2,a1		; Load the second argument's effective address into A1.
+		move.l	T_SyVect(a5),a0	; Load the AMOS system jump-table address.
+		jsr	\1*4(a0)	; Call the four-byte table entry for index \1.
+		ENDM
+; Call AMOS system routine \1 with the immediate value \2 in D1.
+; A0 and the previous D1 are not saved.
+SyCalD:		MACRO
+		moveq	#\2,d1		; Load a sign-extended 8-bit immediate into D1.
+		move.l	T_SyVect(a5),a0	; Load the AMOS system jump-table address.
+		jsr	\1*4(a0)	; Call the four-byte table entry for index \1.
+		ENDM
+; Call AMOS system routine \1 with immediate arguments \2 in D1 and \3 in A1.
+; A0 and the previous D1 and A1 are not saved.
+SyCal2:		MACRO
+		moveq	#\2,d1		; Load a sign-extended 8-bit immediate into D1.
+		move.l	#\3,a1		; Load the third argument's immediate value into A1.
+		move.l	T_SyVect(a5),a0	; Load the AMOS system jump-table address.
+		jsr	\1*4(a0)	; Call the four-byte table entry for index \1.
+		ENDM
+
+***********************************************************
+*		EQUATES BOBS
+; BOB descriptor offsets: RS.L advances by four bytes and RS.W by two.
+; These define a layout, not storage or direct hardware-register addresses.
+		RsReset		; Reset the structure-offset counter to zero.
+BbPrev:		rs.l 1		; Previous BOB descriptor in the linked list.
+BbNext:		rs.l 1		; Next BOB descriptor in the linked list.
+BbNb:		rs.w 1		; BOB number.
+BbAct:		rs.w 1		; Activity/update state; the high byte is used for flags.
+BbX:		rs.w 1		; BOB X position.
+BbY:		rs.w 1		; BOB Y position.
+BbI:		rs.w 1		; Image number and image-related flags.
+BbEc:		rs.l 1		; Pointer to the associated screen descriptor.
+BbAAEc:		rs.l 1		; Drawing screen offset; traced paths use its first word.
+BbAData:	rs.l 1		; Pointer to image data used for drawing.
+BbAMask:	rs.l 1		; Pointer to mask data used for drawing.
+BbNPlan:	rs.w 1		; Drawing-plane loop count, stored as number of planes minus one.
+BbAPlan:	rs.w 1		; Bit mask selecting destination planes.
+BbASize:	rs.w 1		; Encoded blitter size for drawing.
+BbAMaskG:	rs.w 1		; Left/first-word blitter mask.
+BbAMaskD:	rs.w 1		; Right/last-word blitter mask.
+BbTPlan:	rs.w 1		; Byte stride between source image planes.
+BbTLigne:	rs.w 1		; Layout field; its use is not established here.
+BbAModO:	rs.w 1		; Source drawing modulo used for blitter channels A/B.
+BbAModD:	rs.w 1		; Destination drawing modulo used for blitter channels C/D.
+BbACon:		rs.w 1		; Base drawing control/minterm value.
+BbACon0:	rs.w 1		; Prepared BLTCON0 value for drawing.
+BbACon1:	rs.w 1		; Prepared BLTCON1 value for shifted drawing.
+BbADraw:	rs.l 1		; Pointer to the selected BOB drawing routine.
+BbLimG:		rs.w 1		; Left drawing/clipping limit.
+BbLimD:		rs.w 1		; Right drawing/clipping limit.
+BbLimH:		rs.w 1		; Top drawing/clipping limit.
+BbLimB:		rs.w 1		; Bottom drawing/clipping limit.
+* Datas retournement des bobs \ BOB image-flipping data.
+BbARetour	rs.l 1		; Pointer to the sprite-bank entry used by Retourne.
+BbRetour	rs.w 1		; Image flip flags taken from BbI.
+* Datas decor \ Background data.
+BbDecor:	rs.w 1		; Background save/redraw count or mode.
+BbEff:		rs.w 1		; Erase mode: zero restores saved background; nonzero uses colour.
+BbDCur1:	rs.w 1		; Offset selecting the background record used for capture.
+BbDCur2:	rs.w 1		; Offset selecting the background record used for restore.
+BbDCpt:		rs.w 1		; Number of background captures remaining.
+BbEMod:		rs.w 1		; Screen modulo for the background operation.
+BbECpt:		rs.w 1		; PUT BOB counter; delays normal update/erase handling.
+BbEAEc:		rs.w 1		; Background screen offset, stored in words.
+BbESize:	rs.w 1		; Encoded blitter size for the background operation.
+BbETPlan:	rs.w 1		; Background buffer size per plane in bytes.
+* Datas pour une sauvegarde de decor \ Data for one background save.
+BbDABuf:	rs.l 1		* 0  Adresse buffer \ 0 Buffer address.
+BbDLBuf:	rs.w 1		* 4  Longueur buffer \ 4 Buffer length; traced code stores words.
+BbDAEc:		rs.w 1		* 6  Decalage ecran \ 6 Screen offset in words.
+BbDAPlan:	rs.l 1		* 8  Plans sauves \ 8 Saved-plane mask; traced code uses the first word.
+BbDNPlan:	rs.l 1		* 12 Max plans \ 12 Plane loop count; traced code uses the first word.
+BbDMod:		rs.w 1		* 16 Modulo ecran \ 16 Screen modulo.
+BbDASize:	rs.w 1		* 18 Taille blitter \ 18 Encoded blitter size.
+Decor:		equ 20		* 20 Taille totale \ 20 Total bytes in one background record.
+* Datas pour seconde sauvegarde! \ Data for a second save!
+; RS.L reserves 20 longwords (80 bytes); the second record uses the first 20.
+; The purpose of the remaining reserved space is not established here.
+		rs.l Decor
+BbLong:		equ __RS	; Total BOB descriptor layout size after the reservation.
+
+
+
+*************** AMOS Screen library
+
+; Bit numbers in the byte at EcFlags, not masks or CPU condition flags.
+; EcFlags reserves a word; on the 68000 this byte is its high byte.
+BitHide:	equ 7		; Set when the screen is hidden from the display.
+BitClone:	equ 6		; Clone descriptor: shares resources with its source screen.
+BitDble:	equ 5		; Double buffering is enabled for this screen.
+EcMaxPlans	equ		6		6 Plans pour le moment! \ 6 bitplanes for now!
+
+		RsReset		; Reset the screen descriptor's offset counter to zero.
+* Bitmap address
+; Each RS.L 6 defines six longword pointer slots, not the bitplane data itself.
+; All three initially point to the same planes; double buffering can separate them.
+EcLogic:	rs.l 6		* Logical screen bitplane addresses.
+EcPhysic	rs.l 6		* Physical screen bitplane addresses used for display.
+EcCurrent:	rs.l 6		* Current drawing target; AUTOBACK can select the physical planes.
+
+* Datas!
+; W fields describe the screen's display area in hardware coordinates, not a text window.
+; Display construction can further adjust its effective horizontal position and width.
+; V fields select the bitmap offset shown there; scaling depends on the mode.
+EcCon0:		rs.w 1		* BPLCON0 display control value, including mode and plane count.
+EcCon2:		rs.w 1		* BPLCON2 display priority control value.
+EcTx:		rs.w 1		* Bitmap width in pixels; rounded down to a multiple of 16 at creation.
+EcTy:		rs.w 1		* Bitmap height in pixels.
+EcNPlan:	rs.w 1		* Number of bitplanes.
+EcWX:		rs.w 1		* Horizontal position of the screen's display area.
+EcWY:		rs.w 1		* Vertical position, including the internal EcYBase offset.
+EcWTx:		rs.w 1		* Width of the display area.
+EcWTy:		rs.w 1		* Height of the display area.
+EcVX:		rs.w 1		* Horizontal bitmap offset used for display.
+EcVY:		rs.w 1		* Vertical bitmap offset used for display.
+
+EcColorMap	rs.w 1		; One word; no direct use found in the reference source.
+EcNbCol		rs.w 1		; Screen colour count supplied at creation; not the palette array size.
+EcPal		rs.w 32		; 32 palette words; colour operations use 12-bit $RGB values.
+EcDEcran:	rs.l 1		* Byte offset added to plane addresses queued by screen swap.
+; No direct assignment to EcDEcran was found; its full purpose remains unresolved.
+
+EcTPlan:	rs.l 1		* Size of one bitplane in bytes.
+EcWindow:	rs.l 1		* Current AMOS text-window descriptor; also heads its window list.
+EcTxM:		rs.w 1		* Initialized to bitmap width minus one.
+EcTyM:		rs.w 1		* Initialized to bitmap height minus one.
+EcTLigne:	rs.w 1		* Bytes per bitplane row.
+EcFlags:	rs.w 1		* Screen flags; BitHide, BitClone and BitDble use the high byte.
+EcDual:		rs.w 1		* Dual-playfield marker; zero means single, sign distinguishes roles.
+EcWXr:		rs.w 1		* Adjusted horizontal display position, calculated for the Copper list.
+EcWTxr:		rs.w 1		* Adjusted display width, calculated for the Copper list.
+EcNumber:	rs.w 1		* AMOS screen number.
+EcAuto:		rs.w 1		* AUTOBACK mode: 0 off, 1 simple, 2 total.
+
+* Link with AMAL
+; AMAL and screen commands can update these three groups.
+; In each flag word's high byte, bit 1 marks X and bit 2 marks Y for update.
+; Display refresh processes the marked values and clears the flag word.
+; Position and size requests can be adjusted; the stored requests remain.
+EcAW:		rs.w 1		; Pending display-position flags.
+EcAWX:		rs.w 1		; Requested horizontal display position.
+EcAWY:		rs.w 1		; Requested vertical display position.
+EcAWT:		rs.w 1		; Pending display-size flags.
+EcAWTX:		rs.w 1		; Requested display width.
+EcAWTY:		rs.w 1		; Requested display height.
+EcAV:		rs.w 1		; Pending bitmap-offset flags.
+EcAVX:		rs.w 1		; Requested horizontal bitmap offset.
+EcAVY:		rs.w 1		; Requested vertical bitmap offset.
+* Zone table
+; Screen hit-test zones are numbered from 1; each slot contains four
+; coordinate words (x1, y1, x2, y2), eight bytes in total.
+EcAZones:	rs.l 1		; Pointer to the reserved zone table, or zero if none.
+EcNZones:	rs.w 1		; Number of reserved slots, not the number currently set.
+* Save the background for window
+; WINDSAVE sets this screen flag to -1; zero skips window save and restore.
+; Saved pixels are held in each AMOS window's WiDBuf, not in this word.
+EcWiDec:	rs.w 1		; Nonzero enables the window save/restore paths.
+* Graphic functions
+; These descriptor fields are not necessarily the live RastPort state.
+; Ec_Push/Ec_Pull use a separate T_EcSave buffer for temporary RastPort state.
+EcInkA:		rs.b 1		; Initial foreground pen for the screen RastPort.
+EcInkB:		rs.b 1		; Initial background pen for the screen RastPort.
+EcMode:		rs.b 1		; Initial RastPort drawing mode.
+EcOutL:		rs.b 1		; Named outline field; no direct access found in the reference.
+EcLine:		rs.w 1		; Initial RastPort line pattern.
+EcCont:		rs.w 1		; Named Cont field; its direct initialization is commented out.
+EcX:		rs.w 1		; Named X field; no direct access found in the reference.
+EcY:		rs.w 1		; Named Y field; no direct access found in the reference.
+EcPat:		rs.l 1		; Allocated area-fill pattern address, or zero.
+EcPatL:		rs.w 1		; Pattern allocation size in bytes.
+EcPatY:		rs.w 1		; First byte: height exponent, negated for multiple planes.
+EcClipX0:	rs.w 1		; Clip rectangle left edge.
+EcClipY0:	rs.w 1		; Clip rectangle top edge.
+EcClipX1:	rs.w 1		; Clip rectangle right edge, exclusive.
+EcClipY1:	rs.w 1		; Clip rectangle bottom edge, exclusive.
+EcFontFlag:	rs.w 1		; Nonzero after opening a screen font; checked when closing it.
+EcText:		rs.b 14		; Font-related storage; CFont reads its first longword as a font pointer.
+; No direct assignment to EcText was found in the traced font-opening path.
+; F and I describe slider frame and interior, not fill and inverse.
+EcFInkA:	rs.b 1		; Slider frame ink A.
+EcFInkB:	rs.b 1		; Slider frame ink B.
+EcFInkC:	rs.b 1		; Slider frame ink C.
+EcIInkA:	rs.b 1		; Slider interior ink A.
+EcIInkB:	rs.b 1		; Slider interior ink B.
+EcIInkC:	rs.b 1		; Slider interior ink C.
+EcFPat:		rs.w 1		; Slider frame pattern number.
+EcIPat:		rs.w 1		; Slider interior pattern number.
+; SliPut uses B as background and C as foreground/outline; A is not used there.
+* Cursor saving
+EcCurS:		rs.b 8*6	; Saved screen bytes under the text cursor: eight per bitplane.
+
+;		Donnees ecran intuition \ Intuition screen data
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; Despite the heading, these are graphics/layers objects, not an Intuition Screen.
+; Screen clones copy these pointers; clone deletion skips their shared cleanup.
+Ec_LayerInfo	rs.l	1	; LayerInfo created for this screen's drawing layer.
+Ec_Layer	rs.l	1	; Layer created using Ec_LayerInfo and Ec_BitMap.
+Ec_RastPort	rs.l	1	; Drawing RastPort obtained from the layer's lr_rp field.
+Ec_Region	rs.l	1	; Clipping Region when created; zero before allocation.
+Ec_BitMap	rs.l	1	; BitMap structure; its bitplane data is allocated separately.
+
+; Length of a screen
+EcLong:		equ __RS	; Screen descriptor size in bytes, not bitmap storage.
+
+; Y Screen base
+EcYBase:	equ $1000	; Internal bias added to screen Y coordinates.
+EcYStrt:	equ EcYBase+26	; Display-list top threshold; slicing tests EcYStrt-1.
+PalMax:		equ 16		; Copper palette split point, not the 32-entry palette size.
+
+***********************************************************
+*		FUNCTIONS
+***********************************************************
+
+; Screen-library EcIn jump-table indices, not Amiga OS LVO offsets.
+; EcCall and related macros call T_EcVect + index*4.
+; With EZFlag nonzero, the shift and compressed-block targets return immediately.
+Raz:		equ 0		; Initialize screen tables and Copper marks.
+CopMake:	equ 1		; Refresh the screen Copper list.
+*		equ 2		; Unnamed slot also branches to EcCopper.
+Cree:		equ 3		; Create an AMOS screen.
+Del:		equ 4		; Delete an AMOS screen.
+First:		equ 5		; Move a screen to the front of the priority list.
+Last:		equ 6		; Move a screen to the back of the priority list.
+Active:		equ 7		; Activate a screen, unless it is a clone.
+CopForce:	equ 8		; Force a screen Copper-list refresh.
+AView:		equ 9		; Request display position and size changes.
+OffSet:		equ 10		; Request changes to the displayed bitmap offset.
+Visible:	equ 11		; EcEnd: shut down screen-library resources, despite the name.
+DelAll:		equ 12		; Delete screens over a supplied number range.
+GCol:		equ 13		; Get a current-screen palette colour.
+SCol:		equ 14		; Set a current-screen palette colour.
+SPal:		equ 15		; Update the current-screen palette.
+SColB:		equ 16		; Set the screen-library background colour.
+FlRaz:		equ 17		; Stop flashes for the current screen.
+Flash:		equ 18		; Start or update a colour flash.
+ShRaz:		equ 19		; Stop the current screen's palette shift.
+Shift:		equ 20		; Start a palette shift.
+EHide:		equ 21		; Hide or show a screen.
+CBlGet:		equ 22		; Capture a compressed graphics block.
+CBlPut:		equ 23		; Draw a compressed graphics block.
+CBlDel:		equ 24		; Delete one compressed graphics block.
+CBlRaz:		equ 25		; Delete all compressed graphics blocks.
+Libre:		equ 26		; Find the first free screen slot.
+CCloEc:		equ 27		; Create a clone of the current screen.
+Current:	equ 28		; Get the current screen descriptor and user-screen number.
+Double:		equ 29		; Enable double buffering for the current screen.
+; With EZFlag nonzero, dual-playfield, menu and direct-Copper targets are stubs.
+SwapSc:		equ 30		; Swap a selected double-buffered screen.
+SwapScS:	equ 31		; Swap eligible double-buffered user screens 0-7.
+AdrEc:		equ 32		; Get a user-screen descriptor by number, limited to 0-7.
+SetDual:	equ 33		; Combine two screens as a dual playfield.
+PriDual:	equ 34		; Set dual-playfield priority.
+ClsEc:		equ 35		; Clear a rectangle on the current screen.
+Pattern:	equ 36		; Set or remove the current screen's area-fill pattern.
+GFonts:		equ 37		; Obtain the available-font information buffer.
+FFonts:		equ 38		; Free the font information buffer.
+GFont:		equ 39		; Find a font entry in that buffer.
+SFont:		equ 40		; Select a font for the current screen.
+SetClip:	equ 41		; Set or reset the current screen's clip rectangle.
+BlGet:		equ 42		; Capture an uncompressed graphics block.
+BlDel:		equ 43		; Delete one uncompressed graphics block.
+BlRaz:		equ 44		; Delete all uncompressed graphics blocks.
+BlPut:		equ 45		; Draw an uncompressed graphics block.
+VerSli:		equ 46		; Draw a vertical slider.
+HorSli:		equ 47		; Draw a horizontal slider.
+SetSli:		equ 48		; Set slider inks and patterns.
+MnStart:	equ 49		; Save drawing state and zones; prepare for menus.
+MnStop:		equ 50		; Restore the saved drawing state and zones.
+RainDel:	equ 51		; Delete one or all rainbows.
+RainSet:	equ 52		; Define a rainbow and its colour buffer.
+RainDo:		equ 53		; Set a rainbow's display parameters.
+RainHide:	equ 54		; Hide or show rainbows.
+RainVar:	equ 55		; Get the address of a rainbow colour entry.
+FadeOn:		equ 56		; Start a fade toward a supplied palette.
+FadeOf:		equ 57		; Stop the active fade.
+CopOnOff:	equ 58		; Switch automatic Copper management on or off.
+CopReset:	equ 59		; Reset the logical Copper-list write position.
+CopSwap:	equ 60		; Swap the logical and physical Copper lists.
+CopWait:	equ 61		; Append a Copper WAIT instruction.
+CopMove:	equ 62		; Append a Copper MOVE instruction.
+CopMoveL:	equ 63		; Append two Copper MOVE instructions for a longword.
+; CopBase is a stub when EZFlag is nonzero.
+CopBase:	equ 64		; Return the logical Copper-list address.
+AutoBack1:	equ 65		; Total mode: wait and erase BOBs before drawing.
+AutoBack2:	equ 66		; Simple: select physical planes; total: update BOBs and swap.
+AutoBack3:	equ 67		; Simple: restore logical planes; total: update BOBs and swap again.
+AutoBack4:	equ 68		; Total mode: update BOBs on the single-buffer path.
+SuPaint:	equ 69		; Flood-fill a region of the current screen.
+BlRev:		equ 70		; Flip a numbered uncompressed graphics block.
+DoRev:		equ 71		; Set the flip orientation of a bank image descriptor.
+; RevBloc's comment says bits 0/1; Retourne and BASIC callers use bits 15/14.
+AMOS_WB		equ 72		; Switch between AMOS and Workbench, or query the current side.
+ScCpyW		equ 73		; Fast bitmap copy for $CC minterm and 16-pixel-aligned X/width.
+; ScCpyW returns 0 in D7 if copied, -1 if its alignment or minterm is unsupported.
+MaxRaw		equ 74		; Return the maximum display Y value without EcYBase.
+NTSC		equ 75		; Test VBlankFrequency: 50 means PAL; other values are treated as NTSC.
+PourSli		equ 76		; Calculate slider position and size from its range.
+
+; Call an AMOS screen-library entry: \1 is its jump-table index, not an OS LVO.
+; A5 addresses the AMOS data area; T_EcVect normally points to EcIn.
+; The macro saves no registers; arguments, results and clobbers depend on the target.
+; MOVEA and JSR leave condition codes unchanged until the target executes.
+EcCall:		MACRO
+		move.l	T_EcVect(a5),a0	; Load the currently installed table address into A0.
+		jsr	\1*4(a0)	; Call the branch entry at index * 4 bytes.
+		ENDM
+; Like EcCall, but first pass the effective address of \2 in A1.
+; LEA does not read the value at that address; A0 and A1 are not saved.
+; LEA, MOVEA and JSR leave condition codes unchanged until the target executes.
+EcCalA:		MACRO
+		lea	\2,a1		; Calculate the address before replacing A0.
+		move.l	T_EcVect(a5),a0	; Load the currently installed screen jump table.
+		jsr	\1*4(a0)	; Call the entry selected by index \1.
+		ENDM
+; Like EcCall, but pass \2 as a sign-extended 8-bit immediate in D1.
+; MOVEQ sets N/Z from D1, clears V/C and leaves X unchanged; the target may change flags.
+; The previous D1 and A0 are not saved.
+EcCalD:		MACRO
+		moveq	#\2,d1		; Load the immediate into the full D1 register.
+		move.l	T_EcVect(a5),a0	; Load the currently installed screen jump table.
+		jsr	\1*4(a0)	; Call the entry selected by index \1.
+		ENDM
+; Like EcCalD, but also pass the immediate value \3 in A1.
+; \3 may represent an address; loading it does not dereference that address.
+; D1, A1 and A0 are not saved. MOVEQ sets N/Z, clears V/C and leaves X unchanged;
+; the MOVEA and JSR instructions preserve those flags until the target executes.
+EcCal2:		MACRO
+		moveq	#\2,d1		; Load a sign-extended 8-bit immediate into D1.
+		move.l	#\3,a1		; Load the third argument's immediate value into A1.
+		move.l	T_EcVect(a5),a0	; Load the currently installed screen jump table.
+		jsr	\1*4(a0)	; Call the entry selected by index \1.
+		ENDM
+
+*************** AMOS Window library
+
+* Window structure
+; These EQU values are byte offsets in an AMOS text-window descriptor.
+; WiAdhg and WiAdCur values are offsets within a bitplane, not absolute pointers.
+WiPrev:		equ 0		; Pointer to the preceding window, towards the front.
+WiNext:		equ WiPrev+4	; Pointer to the next window, towards the back.
+WiFont:		equ WiNext+4	; Pointer to the window's bitmap character data.
+WiAdhg:		equ WiFont+4	; Current origin offset, selected from interior or outer origin.
+WiAdhgR:	equ WiAdhg+4	; Outer window origin offset.
+WiAdhgI:	equ WiAdhgR+4	; Interior window origin offset.
+WiAdCur:	equ WiAdhgI+4	; Current character/cursor offset within each bitplane.
+WiColor:	equ WiAdCur+4	; Six longword addresses of per-plane character drawing routines.
+WiColFl:	equ WiColor+4*6	; Six pairs of paper/pen mask words for per-plane drawing.
+
+; X geometry uses character columns (one byte per bitplane); Y origins
+; and outer limits use pixels, while text heights use character rows.
+WiX:		equ WiColFl+4*6	; Columns remaining: current X = WiTx - WiX.
+WiY:		equ WiX+2	; Current text row, counted from zero.
+WiTx:		equ WiY+2	; Current interior or outer width, in columns.
+WiTy:		equ WiTx+2	; Current interior or outer height, in rows.
+WiTyCar:	equ WiTy+2	; Character height in pixels (set to 8 at window open).
+WiTLigne:	equ WiTyCar+2	; Bytes between text rows in a bitplane.
+WiTxR:		equ WiTLigne+2	; Outer width in character columns.
+WiTyR:		equ WiTxR+2	; Outer height in character rows.
+WiDxI:		equ WiTyR+2	; Interior left edge in screen byte/character columns.
+WiDyI:		equ WiDxI+2	; Interior top edge in screen pixels.
+WiTxI:		equ WiDyI+2	; Interior width in character columns.
+WiTyI:		equ WiTxI+2	; Interior height in character rows.
+WiDxR:		equ WiTyI+2	; Outer left edge in screen byte/character columns.
+WiDyR:		equ WiDxR+2	; Outer top edge in screen pixels.
+WiFxR:		equ WiDyR+2	; Outer right limit in columns, exclusive.
+WiFyR:		equ WiFxR+2	; Outer bottom limit in pixels, exclusive.
+WiTyP:		equ WiFyR+2	; Outer height in pixels.
+WiDBuf:		equ WiTyP+2	; Pointer to the saved screen-background buffer.
+WiTBuf:		equ WiDBuf+4	; Allocated background-buffer size in bytes.
+WiTxBuf:	equ WiTBuf+4	; Outer width in bytes per plane when background was saved.
+
+WiPaper:	equ WiTxBuf+2	; Text background colour index.
+WiPen:		equ WiPaper+2	; Text foreground colour index.
+WiBorder:	equ WiPen+2	; Reserved word; no direct use found in the traced source.
+; WiFlags low-byte bits 1/2 enable SHADE/UNDER; high-byte bit 7 selects
+; the flagged drawing path for non-default writing modes.
+WiFlags:	equ WiBorder+2	; Text drawing flags.
+WiGraph:	equ WiFlags+2	; Nonzero: draw control codes as character glyphs.
+WiNPlan:	equ WiGraph+2	; Number of screen bitplanes minus one, for DBRA loops.
+WiNumber:	equ WiNPlan+2	; AMOS window number.
+; WiSys high-byte bits 0/1/2 indicate scrolling, cursor and inverse mode.
+; Its low byte masks bitplanes from text drawing when the corresponding bit is set.
+WiSys:		equ WiNumber+2	; Window state flags and bitplane mask.
+WiEsc:		equ WiSys+2	; Escape/control sequence state and remaining input count.
+WiEscPar:	equ WiEsc+2	; Saved escape command character.
+WiTab:		equ WiEscPar+2	; Tab stop spacing in character columns; zero disables TAB.
+
+WiBord:		equ WiTab+2	; Border style number; zero means no border.
+WiBorPap:	equ WiBord+2	; Background colour index used when drawing the border.
+WiBorPen:	equ WiBorPap+2	; Foreground colour index used when drawing the border.
+
+; MemoCu restores each saved coordinate only if it fits the current window.
+WiMx:		equ WiBorPen+2	; Saved WiX value (columns remaining), not the X coordinate.
+WiMy:		equ WiMx+2	; Saved WiY value (zero-based text row).
+; WiZone converts these starting text coordinates to screen pixels when defining a zone.
+WiZoDx:		equ WiMy+2	; Starting column, calculated as WiTx - WiX.
+WiZoDy:		equ WiZoDx+2	; Starting row, copied from WiY.
+
+; Eight rows of eight cursor-mask bits; set bits receive the cursor colour.
+; The default mask fills the bottom two rows; WiSCur can replace all eight bytes.
+WiCuDraw:	equ WiZoDy+2	; Inline cursor mask, not a pointer.
+WiCuCol:	equ WiCuDraw+8	; Cursor colour index, applied per bitplane.
+
+; Inline, zero-terminated border titles: up to 79 bytes plus terminator each.
+WiTitH:		equ WiCuCol+2	; Top border title, 80-byte buffer.
+WiTitB:		equ WiTitH+80	; Bottom border title, 80-byte buffer.
+WiLong:		equ WiTitB+80	; Total window descriptor size in bytes.
+; AutoPrt copies WiSAuto/4 longwords. WiSAuto is 166, so the 164-byte
+; copy excludes WiCuCol as well as both title buffers.
+WiSAuto:	equ WiTitH	; Nominal end offset for the AUTO window-state save.
+
+***********************************************************
+*		WINDOW INSTRUCTIONS
+***********************************************************
+; Indices into the WiIn window-library branch table, not Amiga OS LVOs.
+; WiCall and related macros call the entry at T_WiVect + index*4.
+ChrOut:		equ 0		; WOutC: output one character or control code.
+Print:		equ 1		; WPrint: output a zero-terminated string.
+Centre:		equ 2		; WCentre: centre and print a zero-terminated string.
+WindOp:		equ 3		; WOpen: open a window.
+Locate:		equ 4		; WLocate: position the text cursor.
+QWindow:	equ 5		; WQWind: activate a window and bring it to the front.
+WinDel:		equ 6		; WDel: close the current window.
+SBord:		equ 7		; WSBor: set border style and colours.
+STitle:		equ 8		; WSTit: set top and/or bottom border titles.
+GAdr:		equ 9		; WAdr: return the current descriptor in A0 and number in D1.
+MoveWi:		equ 10		; WiMove: move the current window.
+ClsWi:		equ 11		; WiCls: close nonzero windows and clear window zero.
+SizeWi:		equ 12		; WiSize: resize the current window.
+SCurWi:		equ 13		; WiSCur: replace the eight-byte cursor mask.
+XYCuWi:		equ 14		; WiXYCu: return the current cursor column and row.
+XGrWi:		equ 15		; WiXGr: convert a text column to screen X pixels.
+YGrWi:		equ 16		; WiYGr: convert a text row to screen Y pixels.
+Print2		equ 17		; WPrint2: output a specified number of characters.
+Print3		equ 18		; WPrint3: print a horizontally scrolled and clipped line.
+SXSYCuWi	equ 19		; WiXYWi: return current text dimensions and WiSys word.
+
+; Call an AMOS window-library entry: \1 is its table index, not an OS LVO.
+; A5 addresses the AMOS data area; T_WiVect normally points to WiIn.
+; The macro saves no registers; arguments, results and clobbers depend on the target.
+; MOVEA and JSR leave condition codes unchanged until the target executes.
+WiCall:		MACRO
+		move.l	T_WiVect(a5),a0	; Load the currently installed table address into A0.
+		jsr	\1*4(a0)	; Call the branch entry at index * 4 bytes.
+		ENDM
+; Like WiCall, but first pass the effective address of \2 in A1.
+; LEA does not read the value at that address; A0 and A1 are not saved.
+; LEA, MOVEA and JSR leave condition codes unchanged until the target executes.
+WiCalA:		MACRO
+		lea	\2,a1		; Calculate the address before replacing A0.
+		move.l	T_WiVect(a5),a0	; Load the currently installed window jump table.
+		jsr	\1*4(a0)	; Call the entry selected by index \1.
+		ENDM
+; Like WiCall, but pass \2 as a sign-extended 8-bit immediate in D1.
+; MOVEQ sets N/Z from D1, clears V/C and leaves X unchanged; the target may change flags.
+; The previous D1 and A0 are not saved.
+WiCalD:		MACRO
+		moveq	#\2,d1		; Load the immediate into the full D1 register.
+		move.l	T_WiVect(a5),a0	; Load the currently installed window jump table.
+		jsr	\1*4(a0)	; Call the entry selected by index \1.
+		ENDM
+; Like WiCalD, but also pass the immediate value \3 in A1.
+; \3 may represent an address; loading it does not dereference that address.
+; D1, A1 and A0 are not saved. MOVEQ sets N/Z, clears V/C and leaves X unchanged;
+; the MOVEA and JSR instructions preserve those flags until the target executes.
+WiCal2:		MACRO
+		moveq	#\2,d1		; Load a sign-extended 8-bit immediate into D1.
+		move.l	#\3,a1		; Load the third argument's immediate value into A1.
+		move.l	T_WiVect(a5),a0	; Load the currently installed window jump table.
+		jsr	\1*4(a0)	; Call the entry selected by index \1.
+		ENDM
+
+**************	Equates basic
+; Internal AMOS screen numbers used by the editor and requesters.
+EcFonc:		equ 8		; Editor function screen.
+EcEdit:		equ 9		; Main editor screen.
+EcFsel:		equ 10		; File-selector screen.
+EcReq:		equ 11		; Requester screen.
+
+EdTx:		equ 78		; No direct use found in the traced source.
+
+EdBTT:		equ 512+256	; Tokenisation buffer size in bytes.
+NbEnd:		equ 10		; END code passed through the execution error path.
+; Bases used to map subsystem errors into AMOS error numbers.
+EcEBase		equ 45		; Screen/window error base.
+DEBase		equ EcEBase+35-1	; Disk error base (79).
+SpEBase 	equ DEBase+25	; Sprite and AMAL error base (104).
+FkLong:		equ 26		; No direct use found in the traced source.
+; Keyboard modifier masks; paired bits allow left or right keys.
+Shf:		equ %00000011	; Shift keys.
+Ctr:		equ %00001000	; Control key.
+Alt:		equ %00110000	; Alt keys.
+Ami:		equ %11000000	; Amiga keys.
+
+***************	Menu definition
+; Offsets within one AMOS menu-tree node; the trailing numbers show byte offsets.
+; In a live tree MnPrev points to the preceding sibling, or to the parent
+; for the first child. MnNext and MnLat become offsets when saved to a bank.
+		RsReset		; Reset the structure-offset counter.
+MnPrev:		rs.l 	1	0	; Previous sibling or parent link.
+MnNext:		rs.l 	1	4	; Next sibling link.
+MnLat:		rs.l	1	8	; First child/submenu link.
+MnNb:		rs.w	1	12	; Item number within its menu level.
+; MnFlag's high byte contains the MnFlat...MnBouge bits; its low byte
+; enables repeated drawing for MENU CALLED when nonzero.
+MnFlag:		rs.w	1	14	; Menu state and drawing flags.
+MnX:		rs.w	1	16	; Relative X position, calculated or fixed.
+MnY:		rs.w	1	18	; Relative Y position, calculated or fixed.
+MnTx:		rs.w	1	20	; Calculated item width.
+MnTy:		rs.w	1	22	; Calculated item height.
+MnMX:		rs.w	1	24	; Calculated internal width of the menu branch.
+MnMY:		rs.w	1	26	; Calculated internal height of the menu branch.
+MnXX:		rs.w	1	28	; Calculated screen X position used for drawing.
+MnYY:		rs.w	1	30	; Calculated screen Y position used for drawing.
+MnZone:		rs.w	1	32	; Assigned screen-zone number for menu selection.
+; Key matching is only used for leaf items: zero disables it, positive
+; selects ASCII, and negative selects the scancode plus modifier byte.
+MnKFlag:	rs.b	1	34	; Keyboard shortcut matching mode.
+MnKAsc:		rs.b	1	35	; ASCII shortcut character.
+MnKSc:		rs.b 	1	36	; Shortcut raw scancode.
+MnKSh:		rs.b	1	37	; Shortcut modifier byte.
+* Menu objects
+; Object fields hold pointers in the live menu; MENU TO BANK stores offsets.
+MnObF:		rs.l	1	38	; Optional background drawing object.
+MnOb1:		rs.l	1	42	; Normal item drawing object.
+MnOb2:		rs.l	1	46	; Optional selected item object.
+MnOb3:		rs.l	1	50	; Optional inactive item object.
+MnAdSave:	rs.l	1	54	; Pointer to saved screen pixels and restore metadata.
+MnDatas:	rs.l	1	58	; Pointer to local data passed to menu procedures.
+MnLData:	rs.w 	1	62	; Allocated local-data size in bytes.
+; Default inks for normal/inactive drawing; the background object swaps A and B.
+MnInkA1:	rs.b	1	64	; Ink A, first set.
+MnInkB1:	rs.b	1	65	; Ink B, first set.
+MnInkC1:	rs.b	1	66	; Ink C, first set.
+; If there is no selected object, the normal object uses these selected inks.
+MnInkA2:	rs.b	1	67	; Ink A, second set.
+MnInkB2:	rs.b	1	68	; Ink B, second set.
+MnInkC2:	rs.b	1	69	; Ink C, second set.
+MnLong:		equ __RS	; Total menu-node size: 70 bytes.
+
+* Flags
+; Bit numbers in the high byte of MnFlag, not bit masks.
+MnFlat:		equ 	0	; First item of a sibling list; MnPrev links to its parent, if any.
+MnFixed:	equ 	1	; Keep the item's explicit relative position during layout.
+MnSep:		equ 	2	; Start a separate menu group.
+MnBar:		equ 	3	; Lay out following items horizontally rather than vertically.
+MnOff:		equ 	4	; Item is inactive and cannot be selected by the mouse.
+MnTotal:	equ 	5	; For a non-bar group, extend its drawing bounds across the screen.
+MnTBouge:	equ 	6	; Allow the whole menu group to be moved.
+MnBouge:	equ 	7	; Allow an individual item to be moved within its group.
+
+*************** Test control bits
+; Bit numbers in the test/update words, not masks. ActuMask controls
+; enabled actions; T_Actualise carries pending work and the VBL trigger.
+; Memory bit instructions address the first/high byte and use bit number modulo 8.
+BitControl:	equ 	8	; CONTROL-C/break handling.
+BitMenu:	equ 	9	; Enable menu and menu-key checking.
+BitJump:	equ 	10	; Pending/enabled ON MENU dispatch.
+BitEvery:	equ 	11	; Enable EVERY dispatch when its counter expires.
+BitEcrans:	equ 	12	; Screen/Copper-list update.
+BitBobs:	equ 	13	; BOB erase, update and redraw.
+BitSprites:	equ 	14	; Hardware sprite update and display.
+BitVBL:		equ 	15	; VBL marks a test due; the test clears this bit.
+
+; __________________________________
+;
+; 	Definition d'un slider \ Definition of a slider
+; __________________________________
+;
+; Bit number in the first/high byte of Sl_Flags, not a word-wide mask.
+; Clear selects horizontal (X); set selects vertical (Y).
+Sl_FlagVertical	equ 	0	; Slider orientation bit.
+		RsReset		; Reset the slider structure-offset counter.
+; Variables positionnement \ Positioning variables
+; Sl_Sx through Sl_Y are passed together to the screen slider-drawing functions.
+Sl_Sx		rs.w	1	; Horizontal extent in screen pixels.
+Sl_Sy		rs.w	1	; Vertical extent in screen pixels.
+Sl_Global	rs.w	1	; Total range of the content represented.
+Sl_Position	rs.w	1	; Current position within that range.
+Sl_Window	rs.w	1	; Visible portion of the range.
+Sl_X		rs.w	1	; Slider's screen X origin in pixels.
+Sl_Y		rs.w	1	; Slider's screen Y origin in pixels.
+Sl_ZDx		rs.w	1	; Extra interaction-zone margin on each X side.
+Sl_ZDy		rs.w	1	; Extra interaction-zone margin on each Y side.
+; Variables fonctionnement \ Operating variables
+Sl_Flags	rs.w	1	; Orientation flag in the high byte.
+Sl_Start	rs.w	1	; Screen origin along the slider axis: X or Y.
+Sl_Size		rs.w	1	; Extent along the slider axis: Sx or Sy.
+Sl_Scroll	rs.w	1	; Position increment for clicks outside the thumb.
+Sl_Mouse1	rs.w	1	; Thumb start, relative to Sl_Start.
+Sl_Mouse2	rs.w	1	; Thumb end, relative to Sl_Start; excluded by click test.
+Sl_Zone		rs.w	1	; Screen-zone number; zero skips zone creation.
+; Optional executable branch table: byte offsets 0/4/8/12 select update,
+; decrease, increase and drag/release callbacks respectively.
+Sl_Routines	rs.l	1	; Pointer to the callback table; zero means no callbacks.
+; Encres \ Inks
+; Each set has eight words, loaded into D0-D7 for SetSli:
+; frame inks A/B/C and pattern, then interior inks A/B/C and pattern.
+Sl_Inactive	rs.w	3+3+2	; Drawing parameters when the slider is not active.
+Sl_Active	rs.w	3+3+2	; Drawing parameters when the slider is active.
+Sl_Long		equ	__RS	; Total slider structure size: 68 bytes.
+; __________________________________
+;
+; 	Definition d'un bouton \ Definition of a button
+; __________________________________
+;
+; Bit numbers in the Bt_Flags byte, not masks.
+Bt_FlagNew	equ	0	; Set after a toggle; no direct read found in the traced source.
+Bt_FlagNoWait	equ	1	; Toggle button does not wait for mouse-button release.
+Bt_FlagOnOf	equ	2	; Toggle on/off instead of using a momentary button.
+		RsReset		; Reset the button structure-offset counter.
+Bt_Number	rs.w	1	; Button identifier; zero terminates a button list.
+Bt_X		rs.w	1	; Button X origin.
+Bt_Y		rs.w	1	; Button Y origin.
+Bt_Image	rs.w	1	; Image number used by editor drawing callbacks.
+Bt_Zone		rs.w	1	; Screen-zone number used to identify clicks.
+Bt_Pos		rs.w	1	; Button state; click handling toggles bit 0.
+Bt_Routines	rs.l	1	; Pointer to an executable callback branch table.
+; Zone starts at (Bt_X + Bt_Dx, Bt_Y + Bt_Dy); these four bytes are unsigned.
+Bt_Dx		rs.b	1	; X offset from button origin to zone origin.
+Bt_Dy		rs.b	1	; Y offset from button origin to zone origin.
+Bt_Sx		rs.b	1	; Horizontal zone extent.
+Bt_Sy		rs.b	1	; Vertical zone extent.
+; Callback selectors are signed bytes: zero skips the call; nonzero selects
+; the branch at Bt_Routines + (selector - 1)*4.
+Bt_RDraw	rs.b	1	; Drawing callback selector.
+Bt_RChange	rs.b	1	; Change callback selector.
+Bt_RPos		rs.b	1	; Position/state update callback selector.
+Bt_Flags	rs.b	1	; Button behavior and state flags.
+Bt_Long		equ	__RS	; Total button structure size: 24 bytes.
+
+; ___________________________________
+;
+; 	BITMAP PACKER/UNPACKER
+; ___________________________________
+
+; Packed screen header
+; SPACK writes this screen definition before the packed bitmap data.
+; Dimensions describe the source screen, even when packing a selected rectangle.
+		RsReset		; Reset the header-offset counter.
+PsCode		rs.l 1		; Screen-header signature: SCCode.
+PsTx		rs.w 1		; Source bitmap width in pixels.
+PsTy		rs.w 1		; Source bitmap height in pixels.
+; Requested display-area geometry and bitmap offsets copied from EcAW*/EcAV*.
+PsAWx		rs.w 1		; Display-area X position.
+PsAWy		rs.w 1		; Display-area Y position.
+PsAWTx		rs.w 1		; Display-area width.
+PsAWTy		rs.w 1		; Display-area height.
+PsAVx		rs.w 1		; Horizontal bitmap display offset.
+PsAVy		rs.w 1		; Vertical bitmap display offset.
+PsCon0		rs.w 1		; Saved screen BPLCON0 control word.
+PsNbCol		rs.w 1		; Screen colour count.
+PsNPlan		rs.w 1		; Screen bitplane count.
+PsPal		rs.w 32		; All 32 palette words, regardless of colour count.
+PsLong		equ __RS	; Screen-header size: 90 bytes; bitmap header follows.
+SCCode		equ $12031990	; Signature recognised by the unpacker.
+; Packed bitmap header
+; ~~~~~~~~~~~~~~~~~~~~
+; The unpacker accepts this header directly or after an SPACK screen header.
+		RsReset		; Reset the bitmap-header offset counter.
+Pkcode   	rs.l 1		; Bitmap-header signature: BMCode.
+Pkdx     	rs.w 1		; Original X position in bytes per bitplane.
+Pkdy     	rs.w 1		; Original Y position in pixel rows.
+Pktx     	rs.w 1		; Packed rectangle width in bytes per bitplane.
+Pkty     	rs.w 1		; Number of vertical square rows, not pixel rows.
+Pktcar   	rs.w 1		; Height of each square in pixel rows.
+Pknplan		rs.w 1		; Number of bitplanes; unpacking requires a matching screen.
+; Both offsets are relative to the start of this bitmap header.
+PkDatas2 	rs.l 1		; Offset to compressed change-mask bytes.
+PkPoint2 	rs.l 1		; Offset to bits indicating changes in those mask bytes.
+PkLong  	equ __RS	; Bitmap-header size: 24 bytes.
+PkDatas1	equ __RS	; Start of the main compressed data bytes, immediately after the header.
+BMCode		equ $06071963	; Signature recognised by the unpacker.
+
+; ______________________________________________________________________________
+;
+;		EDITEUR LIGNE \ LINE EDITOR
+;
+		RsReset		; Reset the line-editor structure-offset counter.
+LEd_Buffer	rs.l	1	; Pointer to the editable, zero-terminated text buffer.
+LEd_Start	rs.w	1	; Index of the first character currently displayed.
+LEd_Large	rs.w	1	; Horizontal display/cursor limit in character columns.
+LEd_Max		rs.w	1	; Maximum text length, excluding the terminator.
+LEd_Long	rs.w	1	; Current text length in bytes.
+LEd_Cur		rs.w	1	; Cursor index in the text buffer.
+LEd_X		rs.w	1	; Starting column in the current text window.
+LEd_Y		rs.w	1	; Starting row in the current text window.
+LEd_Screen	rs.w	1	; Screen number saved at initialization for mouse checks.
+; The high byte holds the option bits below; the low byte holds redraw/cursor state.
+LEd_Flags	rs.w	1	; Editor options and internal flags.
+LEd_Mask	rs.l	3	; 96 input-filter bits for character codes 32 through 127.
+LEd_Size	equ	__RS	; Total line-editor structure size: 34 bytes.
+; Bit numbers in the high byte of LEd_Flags, not masks.
+LEd_FKeys	equ	0	; Return unhandled control keys to the caller.
+LEd_FOnce	equ	1	; Return when no acceptable key is available instead of looping.
+LEd_FCursor	equ	2	; Use the window cursor instead of the simulated cursor.
+LEd_FFilter	equ	3	; Restrict printable input using LEd_Mask.
+LEd_FMouse	equ	4	; Return to the caller on an outside mouse click.
+LEd_FTests	equ	5	; Run AMOS tests and handle break during editing.
+LEd_FMulti	equ	6	; Wait cooperatively in the editing loop.
+LEd_FMouCur	equ	7	; Allow mouse clicks on the line to reposition the cursor.
+
+; _____________________________________________________________________________
+;
+; 	GESTION DES DIALOGUES \ DIALOGUE MANAGEMENT
+;
+
+; __________________________________________
+;
+;	Base de la zone de dialogue \ Base of the dialogue area
+;
+; Per-channel dialogue state; the RS declarations define offsets, not storage.
+		RsReset		; Reset the dialogue structure-offset counter.
+Dia_Channel	rs.l	1	; Dialogue channel number.
+Dia_NVar	rs.l	1	; Allocated variable-slot count, including the extra slot.
+Dia_Sp		rs.l	1	; Saved CPU stack pointer used by dialogue error handling.
+Dia_Screen	rs.l	1	; Pointer to the associated AMOS screen descriptor.
+Dia_ScreenNb	rs.w	1	; Associated screen number.
+Dia_ScreenOld	rs.w	1	; Previously active screen number, or -1 if unchanged.
+Dia_WindOld	rs.w	1	; Previously active window on the dialogue screen.
+Dia_WindOn	rs.w	1	; Window number currently tracked by the dialogue.
+Dia_Programs	rs.l	1	; Pointer to the dialogue program text.
+Dia_ProgLong	rs.l	1	; Allocated program-copy size; zero when text is borrowed.
+Dia_Labels	rs.l	1	; Pointer to the dialogue label/instruction table.
+Dia_Messages	rs.l	1	; Pointer to the dialogue message base.
+; The internal buffer grows from Dia_Buffer towards the evaluation stack.
+Dia_ABuffer	rs.l	1	; Current working allocation position.
+Dia_PBuffer	rs.l	1	; Saved buffer position reused for temporary allocations.
+Dia_Buffer	rs.l	1	; Start of the dialogue's object buffer after the labels.
+Dia_Pile	rs.l	1	; Initial evaluation-stack position at the buffer's far end.
+Dia_PUsers	rs.l	1	; Saved user-instruction parameter-stack position.
+Dia_NPUsers	rs.w	1	; Number of parameters for the current user instruction.
+Dia_Users	rs.w	1	; User-instruction nesting depth.
+Dia_Edited	rs.l	1	; Current editing-zone pointer; special nonpositive values indicate no active zone.
+Dia_Timer	rs.l	1	; RUN timeout in VBL counts; zero disables the timeout.
+Dia_TimerPos	rs.l	1	; VBL counter captured when the timer starts or resets.
+Dia_LastZone	rs.l	1	; Pointer to the most recently created dialogue zone.
+Dia_NextZone	rs.l	1	; Zone-variable value set by SZ and used by later operations.
+Dia_Release	rs.l	1	; Button-zone pointer awaiting mouse release, or zero.
+Dia_BaseX	rs.l	1	; Dialogue drawing base X; BASE aligns it to 16 pixels.
+Dia_BaseY	rs.l	1	; Dialogue drawing base Y.
+Dia_Sx		rs.l	1	; Dialogue width; SIZE rounds it up to 16 pixels.
+Dia_Sy		rs.l	1	; Dialogue height.
+; Coordinates recorded by dialogue operations; their exact meaning depends on the operation.
+Dia_XA		rs.w	1	; Recorded X coordinate A.
+Dia_YA		rs.w	1	; Recorded Y coordinate A.
+Dia_XB		rs.w	1	; Recorded X coordinate B.
+Dia_YB		rs.w	1	; Recorded Y coordinate B.
+Dia_Puzzle	rs.l	1	; Pointer to the puzzle-image bank.
+; Image unpack writes the returned dimensions into the low words of these longwords.
+Dia_PuzzleSx	rs.l	1	; Last unpacked image width.
+Dia_PuzzleSy	rs.l	1	; Last unpacked image height.
+Dia_PuzzleI	rs.l	1	; Image-number offset added when unpacking a puzzle.
+Dia_LastKey	rs.l	1	; Last key value recorded by dialogue tests.
+Dia_Error	rs.w	1	; Dialogue error code.
+Dia_ErrorPos	rs.w	1	; Error position relative to the dialogue program.
+Dia_Return	rs.w	1	; Dialogue result, often the selected zone number.
+Dia_Exit	rs.w	1	; Nonzero when dialogue tests request an exit.
+Dia_Writing	rs.w	1	; Current dialogue graphics drawing mode.
+Dia_RFlags	rs.b	1	; Channel state flags, including active, RUN and freeze state.
+Dia_Flags	rs.b	1	; RUN behavior flags, including key and mouse exit options.
+Dia_SlDefault	rs.b	16	; Default slider settings: eight normal bytes, then eight active bytes.
+		rs.l	4	; Four reserved longwords; preceding slots include dialogue temporaries.
+Dia_Vars	equ	__RS	; Offset of the channel's variable array.
+; These aliases overlap existing fields; no direct use was found in the traced source.
+Dia_Source	equ	Dia_LastKey	; Alias of Dia_LastKey.
+Dia_FSource	equ	Dia_Edited	; Alias of Dia_Edited.
+
+; Entete d'une zone active \ Active-zone header
+; ~~~~~~~~~~~~~~~~~~~~~~~~
+; RsReset restarts the structure offsets at zero.
+		RsReset
+Dia_Ln		rs.w	1		0 Long		; Size of the entire allocated record in bytes.
+Dia_Id		rs.w	1		2 Id		; Record type marker, e.g. "Bt", "Sl" or "Ed".
+Dia_ZoId	rs.w	1		4 ZoId		; "Zo" marks this record as an active zone.
+Dia_ZoX		rs.w	1		6 ZoX		; Left edge in screen coordinates.
+Dia_ZoY		rs.w	1		8 ZoY		; Top edge in screen coordinates.
+Dia_ZoSx	rs.w	1		10 ZoSx		; Zone width in pixels.
+Dia_ZoSy	rs.w	1		12 ZoSy		; Zone height in pixels.
+Dia_ZoNumber	rs.w	1		14 ZoNumber	; Dialogue zone number.
+Dia_ZoRChange	rs.w	1		16 Routine change \ Change routine (program-relative offset; zero means none).
+Dia_ZoPos	rs.l	1		18 Position	; Zone value or position, depending on type.
+Dia_ZoVar	rs.l	1		22 Variable interne \ Internal variable copied from Dia_NextZone.
+; Byte 26: bit 7 requests QUIT, bit 5 requests NOWAIT, bit 6 guards button changes.
+Dia_ZoFlags	rs.b	1		26
+; Byte 27 is addressed as Dia_ZoFlags+1: list options include numbering and mouse selection.
+		rs.b	1
+Dia_ZoLong	equ	__RS			; Common header size: 28 bytes.
+; Entete d'un bouton dialogue \ Dialogue button header
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; RsReset restarts the offsets; the common active-zone header comes first.
+		RsReset
+		rs.b	Dia_ZoLong	Entete zone active \ Active-zone header
+Dia_BtRDraw	rs.w	1		; Drawing routine offset from Dia_Programs; zero means none.
+; No direct use of this field was found; button changes use the common Dia_ZoRChange.
+Dia_BtRChange	rs.w	1
+Dia_BtMin	rs.w	1		; Position to wrap to after passing the maximum.
+Dia_BtMax	rs.w	1		; Maximum position used when the button is clicked.
+Dia_BtLong	equ	__RS		; Total button header size: 36 bytes.
+; Entete d'une ligne d'edition \ Edit-line header
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; RsReset restarts the offsets; EDIT and DIGIT share the active-zone header.
+		RsReset
+		rs.b	Dia_ZoLong	Entete zone active \ Active-zone header
+Dia_LEd		rs.b	LEd_Size	; Embedded line-editor state, including its text-buffer pointer.
+Dia_EdLong	equ	__RS		; EDIT record size: 62 bytes; its text buffer is separate.
+; DIGIT extends the same header with a numeric value and an embedded text buffer.
+Dia_DiValue	rs.l	1		; Initial value and storage used when reading the edited number.
+Dia_DiBuffer	rs.b	16		; DIGIT's editable, zero-terminated text buffer.
+Dia_DiLong	equ	__RS		; DIGIT record size: 82 bytes.
+; Entete d'une liste active \ Active-list header
+; ~~~~~~~~~~~~~~~~~~~~~~~~~
+; RsReset restarts the offsets; the common active-zone header comes first.
+		RsReset
+		rs.b	Dia_ZoLong	Entete zone active \ Active-zone header
+Dia_LiTx	rs.w	1		; List width in character columns, rounded to an even value.
+Dia_LiTy	rs.w	1		; Number of displayed text rows.
+Dia_LiPos	rs.w	1		; Array index of the first displayed row.
+Dia_LiMaxAct	rs.w	1		; Exclusive upper limit for mouse selection.
+Dia_LiArray	rs.l	1		; Pointer to the list's string-array descriptor, or zero.
+Dia_LiLArray	rs.w	1		; Decimal width of the initial array size, for row-number alignment.
+Dia_LiActNumber	rs.w	1		; Highlighted array index, or -1 when none.
+Dia_LiLong	equ	__RS		; Total active-list header size: 44 bytes.
+; Entete d'un texte actif \ Active-text header
+; ~~~~~~~~~~~~~~~~~~~~~~~
+; RsReset restarts the offsets; HTEXT uses the common active-zone header.
+		RsReset
+		rs.b	Dia_ZoLong	Entete zone active \ Active-zone header
+Dia_TxTx	rs.w	1		; Text width in character columns, rounded to an even value.
+Dia_TxTy	rs.w	1		; Number of displayed text rows.
+Dia_TxPos	rs.w	1		; Source line index at the top of the display.
+Dia_TxNLine	rs.w	1		; Number of lines found in the source text.
+Dia_TxText	rs.l	1		; Pointer to the source hypertext.
+Dia_TxDisplay	rs.l	1		; Pointer to per-displayed-row data and active-segment entries.
+Dia_TxDispSize	rs.w	1		; Bytes per displayed row: 8 plus 8 per allowed active segment.
+Dia_TxDispMax	rs.w	1		; Maximum active segments recorded per displayed row.
+; Each source-line table entry holds a text-relative offset and a one-byte line length.
+Dia_TxAdress	rs.l	1		; Pointer to the source-line table.
+Dia_TxAct	rs.l	1		; Pointer to the highlighted segment entry, or zero.
+Dia_TxYAct	rs.w	1		; Display-row index of the highlighted segment.
+Dia_TxPen	rs.b	1		; Default pen encoded as a character.
+Dia_TxPaper	rs.b	1		; Default paper encoded as a character.
+Dia_TxPp	rs.b	8		; Saved paper/pen control string used when drawing.
+Dia_TxBuffer	rs.b	64		; Buffer for a selected segment's text response.
+Dia_TxBufferEnd	equ	__RS		; Offset immediately after the response buffer.
+Dia_TxLong	equ	__RS		; Total active-text header size: 132 bytes.
+; Definition des zones actives \ Active-zone definitions
+Dia_TxDispZone	equ	8		; Bytes per active-segment entry in the display data.
+
+; Entete d'un slider \ Slider header
+; ~~~~~~~~~~~~~~~~~~
+; RsReset restarts the offsets; the common active-zone header comes first.
+		RsReset
+		rs.b	Dia_ZoLong	Entete zone active \ Active-zone header
+; Embedded 68-byte slider state; accessed using Dia_Sl plus the Sl_ field offsets.
+Dia_Sl		rs.b	Sl_Long		Donn�es gestion slider \ Slider-management data
+Dia_SlLong	equ	__RS		; Total dialogue-slider header size: 96 bytes.
+; Entete d'une definition de touche \ Key-definition header
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; RsReset restarts the offsets. These two words hold record length and the "Ky" type marker.
+		RsReset
+		rs.w	2
+; Positive codes match ASCII (input letters are uppercased); negative codes select a raw key code.
+; Zero is skipped; -1 matches any key subject to the modifier checks.
+Dia_KyCode	rs.b	1
+Dia_KyShift	rs.b	1	; Required Shift, Amiga, Control and Alt modifier states.
+Dia_KyZone	rs.l	1	; Pointer to Dia_LastZone when KY was defined; zero activates nothing.
+Dia_KyLong	equ	__RS	; Key-definition record size: 10 bytes.
+; Entete d'une sauvegarde de block \ Saved-block header
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; RsReset restarts the offsets. These two words hold record length and the "Bl" type marker.
+		RsReset
+		rs.w	2
+; SAVE records a screen-block number, not the saved pixels themselves.
+; Channel cleanup restores and deletes saved blocks in reverse order.
+Dia_BlNumber	rs.w	1	; Block number passed to the screen-library block routines.
+Dia_BlLong	equ	__RS	; Saved-block record size: 6 bytes.
+; Marques de reconnaissance \ Identification markers
+; ~~~~~~~~~~~~~~~~~~~~~~~~~
+; Two-character word values: record types are stored at offset 2.
+; "Zo" is an additional active-zone marker at offset 4, not a record type.
+Dia_BtMark	equ	"Bt"	; Dialogue button.
+Dia_StMark	equ	"St"	; String buffer, including EDIT and temporary strings.
+Dia_EdMark	equ	"Ed"	; EDIT or DIGIT line-editor record.
+Dia_KyMark	equ	"Ky"	; Key definition.
+Dia_BlMark	equ	"Bl"	; Saved screen-block record.
+Dia_ZoMark	equ	"Zo"	; Common active-zone identifier.
+Dia_SlMark	equ	"Sl"	; Dialogue slider.
+Dia_LiMark	equ	"Li"	; Active list.
+Dia_TxMark	equ	"Tx"	; Hypertext zone.
+Dia_TaMark	equ	"Ta"	; Hypertext source-line address table.
+Dia_TdMark	equ	"Td"	; Hypertext display-data buffer.
+; Numero des messages d'erreur \ Error message numbers
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; Dialogue error codes; message descriptions correspond to the interface error texts.
+EDia_Syntax	equ	1	; Bad dialogue syntax.
+EDia_OMem	equ	2	; Memory allocation failed.
+EDia_LabAD	equ	3	; Label already defined.
+EDia_LabND	equ	4	; Label not defined.
+EDia_ChanAD	equ	5	; Dialogue channel already defined.
+EDia_ChanND	equ	6	; Dialogue channel not defined.
+EDia_Screen	equ	7	; Screen unavailable or changed since channel opening.
+EDia_VarND	equ	8	; Dialogue variable not defined.
+EDia_FCall	equ	9	; Illegal function call.
+EDia_Type	equ	10	; Type mismatch; no direct use of this code was found.
+EDia_OBuffer	equ	11	; Dialogue working buffer too small.
+EDia_NPar	equ	12	; Illegal number of parameters.
+
+
+;		Longueur maxi d'une chaine \ Maximum string length
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; String operations apply this byte-length limit differently:
+; concatenation rejects lengths >= $FFC0, while PEEK$ caps its length at $FFC0.
+String_Max	equ	$FFC0	; 65,472 bytes; the exact boundary depends on the operation.
+
+***************************************************************
+*		Interpretor datas zone
+*		Pointed to by A5
+***************************************************************
+; A5 points to the interpreter data area; the following rs fields define offsets into it.
+Bit_PaSaut	equ	0	; Bit number in Test_Flags: suppresses tested event jumps when set.
+
+		RsReset		; Restart the interpreter data-area offsets at zero.
+
+;		VBL Routines
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~
+; VBL dispatch calls the stored addresses in order and stops at the first zero.
+; Keep entries contiguous and a zero terminator available: the dispatch loop has no slot count.
+VblRout:	rs.l 	8	; Eight longword slots for VBL routine addresses, starting at offset 0.
+
+;		Extensions
+; ~~~~~~~~~~~~~~~~~~~~~~~~
+; Slot 0 is the main library; slots 1-26 are extension library bases.
+AdTokens:	rs.l 	27	; Pointers to library token tables and their associated routines.
+; Tok_Init builds fast tokenization tables for indices 0-25, despite 27 reserved slots.
+AdTTokens:	rs.l 	27	; Pointers to fast tokenization tables, indexed like AdTokens.
+; Each extension has four longwords: data, DEFAULT/RUN, END and bank-change callback.
+; Callback addresses may be zero; these records are indexed independently of slot 0 above.
+ExtAdr:		rs.l 	26*4	; 26 extension records of four longwords each.
+; The interpreter's test loop uses low-byte test bits 1-7 to select slots 1-7.
+ExtTests:	rs.l 	8	; Extension test callback addresses; zero entries are skipped.
+
+; 		Adresses Kickstart \ Kickstart addresses
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; Library base pointers, loaded into A6 for Amiga library calls.
+; Some libraries are opened only when needed; an unopened base can be zero.
+DosBase:	rs.l 	1	; dos.library: DOS services.
+DFloatBase	rs.l	1	; mathieeedoubbas.library: double-precision basic operations.
+DMathBase	rs.l	1	; mathieeedoubtrans.library: double-precision transcendental functions.
+FloatBase:	rs.l	1	; mathffp.library: single-precision fast floating-point operations.
+MathBase:	rs.l 	1	; mathtrans.library: single-precision transcendental functions.
+IconBase:	rs.l 	1	; icon.library: Workbench icon services.
+
+; 		Donn�es systeme \ System data
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Sys_AData	rs.l	1	; Start of the combined work, AMOS library and interpreter data allocation.
+Sys_LData	rs.l	1	; Size in bytes of that allocation, used when freeing it.
+Sys_Message	rs.l	1	; Workbench startup message pointer; zero for CLI startup.
+Sys_WAd		rs.l	1	; Entry address of the loaded amos.library segment.
+Sys_WSegment	rs.l	1	; LoadSeg segment-list handle for amos.library, used by UnLoadSeg.
+Sys_Messages	rs.l	1	; Pointer to the interpreter configuration's system-message data.
+Sys_Banks	rs.l	1	; Head of the system bank list, including the file-selector resource bank.
+		rs.l	1		Libre \ Free
+		rs.l	1		Libre \ Free
+		rs.l	1		Libre \ Free
+Sys_Editor	rs.l	1	; No direct symbolic use found in the traced source.
+Fs_Liste	rs.l	1	; Head of the file selector's stored directory-list cache.
+Sys_Resource	rs.l	1	; Pointer to the loaded file-selector resource bank.
+Sys_WStarted	rs.b	1	; Nonzero after successful amos.library startup.
+Sys_LibStarted	rs.b	1	; Nonzero after libraries are loaded and relocated; enables cleanup.
+Sys_Pathname	rs.b	76	; Buffer for the AMOS system directory path.
+Sys_DefaultRoutines	rs.l	1		A modifier! \ To be changed! ; Head of DEFAULT cleanup routines.
+
+Sys_Jumps	rs.l	1	; No direct symbolic use found in the traced source.
+Prg_List	rs.l	1	; Head of the list of program structures.
+Prg_Runned	rs.l	1	; Current running program structure; links to prior nested programs.
+
+;		Graphics
+; ~~~~~~~~~~~~~~~~~~~~~~
+AAreaSize:	equ 	16	; Maximum vector count passed to InitArea.
+; POLYGON passes these inline addresses to InitArea; startup also writes work-buffer
+; pointers into their first longwords. The reason for both uses is not established.
+AAreaInfo:	rs.b 	24	; Inline AreaInfo storage.
+AAreaBuf:	rs.b 	AAreaSize*5+10	; 90 bytes reserved for area drawing.
+		rs.b 	16	; Additional unnamed reserved bytes; purpose not established.
+ATmpRas:	rs.l 	2	; Eight-byte TmpRas structure initialized by GetRas.
+AppNPlan	rs.w 	1	; APPEAR's common bitplane count minus one, for DBRA.
+SccEcO:		rs.l 	1	; Pointer to the source screen's selected bitplane-pointer array.
+SccEcD:		rs.l 	1	; Pointer to the destination screen's selected bitplane-pointer array.
+
+;		File selector
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; This section also contains monitor and general interpreter state.
+Mon_Base	rs.l 	1	; Pointer to the monitor data area; zero when not active.
+Mon_Banks	rs.l 	1	; Head of the monitor's bank list.
+
+TRd_OldEc	rs.w 	1	; Screen number saved by READ TEXT, or -1 if none.
+CurTab		rs.w 	1	; Current tab setting; DEFAULT initializes it to 8.
+FillFPosPoke	rs.w	1	; Last recorded file-list insertion position; -1 when unavailable.
+Mon_Segment	rs.l 	1	; Loaded monitor program segment handle.
+Edit_Segment	rs.l 	1	; Loaded editor program segment handle.
+Sys_ClearRoutines 	rs.l 	1	Routines appellees par ClearVar \ Routines called by ClearVar
+Sys_ErrorRoutines	rs.l	1	Routines appellees par RunErr \ Routines called by RunErr
+; The two routine fields are heads of callback lists, not individual routine addresses.
+
+WB2.0:		rs.w 	1	; Exec version when >= 36; zero on earlier systems.
+Fs_Base		rs.l	1	; Pointer to the active file-selector data area.
+Fs_Saved	rs.l	1	; No direct symbolic use found in the traced source.
+Fs_SaveList	rs.l	1	; No direct symbolic use found in the traced source.
+Test_Flags	rs.b	1	; Interpreter test flags; Bit_PaSaut suppresses event jumps.
+FillFSorted	rs.b	1	; Nonzero enables sorted insertion into the file list.
+
+BasSp:		rs.l 	1	; Saved interpreter stack baseline used for returns and error handling.
+Fs_PosStore	rs.w 	1	; No direct symbolic use found in the traced source.
+ColBack:	rs.w 	1	; Current COLOUR BACK value.
+DefFlag:	rs.w 	1	; DEFAULT state: zero skips initialization; -2 omits the default screen.
+
+;		Float
+; ~~~~~~~~~~~~~~~~~~~
+BuFloat:	rs.b 	64	; Scratch text buffer used in numeric parsing and float formatting.
+; DeFloat is shared: float-to-text output and buffered file input both use this storage.
+DeFloat:	rs.b 	32
+TempFl:		rs.l 	1	; Saved single-precision value during float-to-text conversion.
+TempBuf:	rs.l 	1	; Saved output-buffer pointer during float-to-text conversion.
+; Startup snapshots used for the editor's memory display, not live free-memory counts.
+; On pre-2.0 systems the totals are approximated from available memory.
+MemChipTotal	rs.l 	1	; CHIP memory total or estimate, in bytes.
+MemFastTotal	rs.l 	1	; FAST memory total or estimate, in bytes.
+
+;		Disque I/O \ Disk I/O
+; ~~~~~~~~~~~~~~~~~~~~~~~~
+IffParam:	rs.l 	1	; IFF load/play parameter, including the target screen or EntNul.
+; Processed chunk bits 0-7: BMHD, CAMG, CMAP, CCRT, BODY, AMSC, ANHD, DLTA.
+IffFlag:	rs.l 	1
+IffReturn	rs.l 	1	; Frame parameter/delay from ANHD; IFF ANIM also decrements it while waiting.
+BufFillF:	rs.l 	1	; Head of the linked file-list buffer, including its initial header entry.
+FillFLong:	rs.w 	1	; No direct symbolic use found in the traced source.
+FillFSize:	rs.w 	1	; File-list entry text width, including its leading marker.
+FillFNb:	rs.w 	1	; Number of file-list entries, excluding the initial header.
+FillF32:	rs.w 	1	; Nonzero pads file-list entry text with spaces to the configured width.
+DirLong:	rs.l 	1	; DIR's accumulated file sizes; each entry contributes its low 24 bits.
+DirComp:	rs.w 	1	; Nonzero selects condensed DIR/W output.
+DirLNom:	rs.w 	1	; Configured directory entry width, set by SET DIR.
+PathAct:	rs.l 	1	; Pointer to the current-path working buffer.
+DirFNeg:	rs.l 	1	; Pointer to the negative filename-filter buffer.
+; Startup assigns work-buffer addresses; IFF parsing replaces these with chunk pointers.
+; Except CMAP, the parsed pointers below point past the eight-byte chunk header.
+BufBMHD:	rs.l 	1	; BMHD bitmap-header payload.
+BufCMAP:	rs.l 	1	; CMAP palette chunk header, including its size.
+BufCAMG:	rs.l 	1	; CAMG display-mode payload.
+BufCCRT:	rs.l 	1	; CCRT colour-cycling payload.
+BufAMSC:	rs.l 	1	; AMSC or ANHD payload, depending on the last processed chunk.
+
+; 		Tokenisation / Stockage \ Tokenisation / Storage
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+TkAd:		rs.l 	1	; Tokeniser's saved output position for a variable, string or REM.
+TkChCar:	rs.w 	1	; First byte holds the current string delimiter: single or double quote.
+VerPos:		rs.l 	1	; Current verification position in tokenised code, also used to locate errors.
+VerBase:	rs.l 	1	; Base of the current instruction/function token library during verification.
+VerNInst	rs.l	1	; Verifier-maintained instruction count, displayed in program information.
+VerNot1.3	rs.b	1	; Nonzero when verification finds AMOS 1.3-incompatible features.
+VerCheck1.3	rs.b	1	; Nonzero makes SetNot1.3 stop verification on an incompatible feature.
+Parenth:	rs.w 	1	; Expression verifier's parenthesis balance; -1 can mark a consumed closing parenthesis.
+WBench		rs.b	1	; One-shot flag: WOption brings AMOS to front and then clears it.
+WB_Closed	rs.b	1	; Low byte of the Workbench close result; also checked when routing requesters.
+; WB_Open does not clear WB_Closed in the traced code, so it is not a live state query.
+
+TBuffer:	equ 	1024		; Size in bytes of the shared startup work buffer.
+TMenage:	equ 	160*10-64	; 1536-byte intermediate-table limit for slow string compaction.
+Buffer:		rs.l 	1		; Pointer to shared scratch space used by several routines.
+BMenage:	rs.l 	1		; Slow compaction: allocated workspace pointer, or -1 for Buffer fallback.
+; Slow compaction requests TMenage+16 bytes; on failure it uses Buffer but
+; still sets a TMenage-byte table limit. A sufficiently populated table could
+; overwrite adjacent startup workspace; reachability and effects are unconfirmed.
+; At completion BMenage is cleared; only an allocated workspace is freed.
+
+LimSave:	rs.w 	4	; Saved mouse bounds: X minimum, Y minimum, X maximum, Y maximum.
+; Default-run initialization sets these bounds; the editor saves/restores them
+; around its own mouse limits when it appears and hides.
+FsLimSave:	rs.w 	4	; No direct symbolic use found in the reference source.
+Name1:		rs.l 	1	; Main filename/path scratch buffer; startup reserves 256 bytes.
+Name2:		rs.l 	1	; Second name/filter scratch buffer; startup reserves 108 bytes.
+
+; No direct symbolic uses found for these fields in the reference source;
+; their purposes and any access via offsets remain unconfirmed.
+Access:		rs.l 	1
+AcLdTemp:	rs.l 	1
+AccFlag:	rs.w 	1
+
+RasAd:		rs.l 	1	; Address of dynamically allocated temporary raster memory, if any.
+RasLong:	rs.l 	1	; Size in bytes of that allocation, used when freeing it.
+RasSize:	rs.w 	1	; Size requested by SET TEMPRAS, also used with RasLock.
+RasLock:	rs.l 	1	; User-specified temporary raster address, or zero for automatic selection.
+ScOn:		rs.w 	1	; Current AMOS screen number plus one; zero means no current screen.
+ScOnAd:		rs.l 	1	; Pointer to the current screen structure, or zero when none is selected.
+BufBob:		rs.l 	1	; Pointer to startup-allocated BOB drawing scratch space.
+BufLabel:	rs.l 	1	; Pointer to 32 bytes of scratch space for label expressions.
+LMouse:		rs.l 	1	; No direct symbolic use found; purpose unconfirmed.
+VBLOCount:	rs.w 	1	; Low word of the vertical-blank count saved at the last automatic update.
+VBLDelai:	rs.w 	1	; UPDATE EVERY interval, compared with elapsed vertical blanks.
+SScan:		rs.w 	1	; INKEY$ saves shift information in the high byte and scan code in the low byte.
+; SCANSHIFT and SCANCODE each return and clear their respective byte.
+Seed:		rs.l 	1	; RND generator state, set by RANDOMIZE and updated by RRnd.
+OldRnd:		rs.l 	1	; Last generated RND result; RND(0) returns it.
+PAmalE:		rs.w 	1	; AMAL compilation error offset, returned by AMAL ERR.
+ReqSave:	rs.l 	1	; Saved process requester window pointer used by NoReq/YesReq.
+ReqSSave:	rs.l 	1	; No direct symbolic use found; purpose unconfirmed.
+SNoFlip:	rs.w 	1	; No direct symbolic use found; purpose unconfirmed.
+LockSave:	rs.l 	1	; Saved DOS lock used by disk operations and released or transferred by callers.
+Handle:		rs.l 	1	; Current system-file handle for the shared disk helpers.
+PrtHandle:	rs.l 	1	; DOS file handle for printer output; cleared on close.
+PosFillF:	rs.w 	1	; Next entry index for the DIR/ACC/DEV NEXT$ list routines.
+TempBuffer	rs.l 	1	; Pointer to shared temporary allocation used by loaders and other routines.
+; ResTempBuffer stores its requested payload size in the longword immediately before it.
+
+;		Canaux d'animation \ Animation channels
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+AnCanaux:	rs.w 64
+; 64 two-byte channel mappings: target type followed by target number.
+; Defaults map channel N to sprite N. CHANNEL changes a mapping; the AMAL
+; creation path reads it. Types: 0 sprite, 1 BOB, 2 screen display,
+; 3 screen size, 4 screen offset, 6 rainbow.
+InterOff:	rs.w 1
+; SYNCHRO ON sets zero; SYNCHRO OFF sets -1 and passes the mode to SetSync.
+; With synchronization on, the vertical-blank handler runs the animator;
+; with it off, SYNCHRO explicitly steps it. This is not a switch for all interrupts.
+; The AMAL/MOVE/ANIM creation path accepts channels 0..15 when on, 0..63 when off.
+
+; ____________________________________________________________________________
+;
+;							VARIABLES RUN-TIME
+; ____________________________________________________________________________
+;
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+;					Debut de la zone poussee par PRUN \ Start of the PRUN-saved area
+;
+DebSave:	equ __RS	; Current data-zone offset, not a separate allocation.
+; Prg_DataSave copies [DebSave, FinSave) into an allocated buffer when a
+; running program is pushed; Prg_DataLoad restores it when returning.
+; Pointer values are copied, not the objects they reference.
+
+;		Adresse de la liste de Banques/Dialogues \ Bank/dialogue list addresses
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Cur_Banks	rs.l 	1	; Normally points to the current bank-list head slot.
+Cur_Dialogs	rs.l	1	; Points to the current dialogue-list head slot.
+Cur_ChrJump	rs.l	1	; First word: CHRGET patch selection; zero is normal, nonzero selects a monitor patch.
+; Prg_SetBanks selects the program's head slots. An editor reload error path
+; instead stores the Prg_Banks field value in Cur_Banks before Bnk.EffAll,
+; which expects a head-slot address; the effects are not runtime-confirmed.
+; Prg_DataLoad reapplies the saved CHRGET selection and notifies bank consumers.
+
+; 		Donnnes du programme \ Program data
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Stack_ProcSize	equ	42	; Byte multiplier used to size the runtime loop/procedure stack.
+Stack_Size	rs.w 	1	; Requested stack size in Stack_ProcSize units.
+Stack_CSize	rs.w 	1	; Tracked stack size used by Stack_Reserve.
+; A changed nonzero size requests (Stack_Size+1)*42 bytes, with a word-sized
+; increment. Stack_CSize is set before allocation and remains set on failure;
+; it therefore does not by itself prove that the stack was allocated.
+Prg_Source	rs.l 	1	; Original tokenised source of the selected program.
+Prg_FullSource	rs.l	1	; Combined source with INCLUDE files, when one was built.
+Prg_Includes	rs.l	1	; Pointer to the INCLUDE records used to build and map the combined source.
+Prg_Run		rs.l	1	; Source selected for execution: original or combined; also used in direct mode.
+Prg_Test	rs.l	1	; Source position selected for verification, including procedure and direct-mode tests.
+Prg_JError	rs.l	1	; Current program exit/error target, supplied by the caller.
+Prg_ChrGet	rs.l	1	; No direct symbolic use found; purpose unconfirmed.
+
+; 		Verification / Buffers
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Passe:		rs.w 1		; Verifier pass counter: cleared for the first pass, incremented for relocation.
+VarBuf:		rs.l 1		; Shared allocation for strings, variables, arrays and labels.
+VarBufL:	rs.l 1		; Requested size of VarBuf in bytes.
+VarBufFlg:	rs.w 1		; Verifier flags controlling early setup directives.
+; Bits: 0 instruction encountered; 1 SET DOUBLE PRECISION seen;
+; 2 SET BUFFER resize attempted; 3 SET STACK seen.
+LabHaut:	rs.l 1		; Upper label-table reference address, initially the end of VarBuf.
+LabBas:		rs.l 1		; Current lower boundary of the downward-growing label table.
+LabMini:	rs.l 1		; Lower limit checked while adding labels; initialized just after the empty string.
+DVNmBas:	rs.l 1		; Saved lower boundary of the main/global variable-name table.
+DVNmHaut:	rs.l 1		; Saved upper reference address of that table.
+VNmLong:	rs.l 1		; Size in bytes of the separate variable-name allocation.
+VNmHaut:	rs.l 1		; Upper reference address of the current variable-name table.
+VNmBas:		rs.l 1		; Current lower boundary of that downward-growing table.
+VNmMini:	rs.l 1		; Base and lower limit of the variable-name allocation.
+VDLigne:	rs.l 1		; Address of the current tokenised line header during verification.
+Ver_TablA	rs.l 1		; Head of the current verifier TablA buffer chain.
+Ver_CTablA	rs.l 1		; Address of the link slot used when appending a TablA buffer.
+VarLong:	rs.w 1		; Current verifier's variable-storage byte count.
+GloLong:	rs.w 1		; Saved byte count for the main program's global variables.
+VarGlo:		rs.l 1		; Base used to address global variable storage.
+VarLoc:		rs.l 1		; Base used to address the current local variable frame.
+TabBas:		rs.l 1		; Lower boundary of the downward-growing variable/array area.
+ChVide:		rs.l 1		; Address of the shared zero-length string.
+LoChaine:	rs.l 1		; Lower boundary of the string area.
+HiChaine:	rs.l 1		; Current upper boundary of the upward-growing string area.
+HoLoop:		rs.l 1		; End address of the separate loop/procedure stack allocation.
+BaLoop:		rs.l 1		; Base address of that stack allocation.
+; Releasing these buffers does not necessarily clear all derived boundaries;
+; they must not be treated as valid merely because they remain nonzero.
+
+;		Donnees RUN \ RUN data
+; ~~~~~~~~~~~~~~~~~~~~~~~~~
+PLoop:		rs.l 1		; Saved current A3 position in the runtime loop/procedure stack.
+MinLoop:	rs.l 1		; Lower stack check boundary, initialized to BaLoop+64.
+BasA3:		rs.l 1		; Saved A3 base for the current procedure frame.
+ErrRet:		rs.l 1		; First deferred verifier error code, or zero if none.
+ErrRAd:		rs.l 1		; Saved verifier position for that deferred error.
+Phase:		rs.w 1		; Verification context: zero for main source, positive for procedures/direct mode.
+Ver_FTablA	rs.l 1		; Current TablA buffer's limit used when reserving entries.
+Ver_MainTablA	rs.l 1		; Saved main-source TablA buffer chain while procedures are checked.
+Ver_PTablA	rs.l 1		; Next free position in the current TablA buffer.
+Ver_SPConst	rs.b 1		; Nonzero after a single-precision constant is verified.
+Ver_DPConst	rs.b 1		; Nonzero after a double-precision constant is verified.
+; The editor uses these flags and the chosen math mode to warn about mismatched precision.
+ActuMask:	rs.w 1		; Runtime mask for enabled update/event checks.
+IffMask:	rs.l 1		; IFF MASK: enabled chunk-processing bits; distinct from processed IffFlag.
+ExpFlg:		rs.w 1		; Exponent-format flag selected by a negative FIX argument.
+FixFlg:		rs.w 1		; FIX precision setting; -1 selects default formatting.
+
+; 		DEVICES / LIBRARIES
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Dev_Max		equ	7		; Highest device channel accepted by Dev.GetA2: 0..7.
+Dev_List	rs.b	12*Dev_Max	; Reserves seven 12-byte device records, 84 bytes total.
+; Each record holds an I/O request pointer, message-port pointer, open flag,
+; I/O state, first error number and error-count byte, in that order.
+; Channel 7 starts at Lib_List: Dev.GetA2 and Dev.Close include it despite
+; the seven-record reservation. Device operations can therefore access library
+; slots as a device record; runtime effects have not been verified.
+Lib_Max		equ	7		; Highest library channel accepted by Lib.GetA2: 0..7.
+Lib_List	rs.l	4*Lib_Max	; Reserves 28 longwords; indexed library helpers use slots 0..7.
+; Library slots contain library-base pointers. Prg_DataNew clears device records
+; 0..6 and library slots 0..6, but not the accepted library slot 7.
+
+; 		MENUS
+; ~~~~~~~~~~~~~~~~~~~
+MnNDim:		equ 8			; Number of menu dimensions in the choice and default-flag arrays.
+; EdM_Editor and EdM_Program exchange the 100 bytes from Mn_SSave up to,
+; but not including, Mn_ESave with EdM_Copie, selecting editor or program
+; menu state. Pointer values are swapped, not the objects they point to.
+Mn_SSave	equ	__RS		Debut du flip de l'editeur \ Start of editor swap range.
+MnBase:		rs.l 	1		~~~~~~~~~~~~~~~~~~~~~~~~~~ ; Root of the menu tree.
+MnBaseX:	rs.w 	1		; Menu origin X for the current interaction.
+MnBaseY:	rs.w 	1		; Menu origin Y for the current interaction.
+MnChange:	rs.w 	1		; Nonzero when menu coordinates need recalculation.
+MnMouse:	rs.w 	1		; Nonzero to use the mouse position as the menu origin.
+MnError:	rs.w 	1		; Error recorded by menu processing; cleared on entry.
+MnAdEc:		rs.l 	1		; Screen structure associated with the menu.
+MnScOn:		rs.w 	1		; Previous current screen number, restored on menu exit.
+MgFlags:	rs.w 	1		; Purpose unresolved: no direct symbolic use found.
+MnNZone:	rs.w 	1		; Number of menu zones calculated from the tree.
+MnZoAct:	rs.w	1		; Active zone number; zero means no active zone.
+MnAct:		rs.l	1		; Menu node associated with the active zone.
+MnTDraw:	rs.l	1		; Pointer to the menu-outline drawing buffer.
+MnTable:	rs.l 	MnNDim+1	; Nine entries: open menu nodes by level and a terminator.
+MnChoix:	rs.w 	MnNDim		; Selected menu item number at each of eight levels.
+MnDFlags:	rs.b 	MnNDim		; Default menu-node flags for each dimension.
+MnDAd:		rs.l 	1		; Menu node currently being drawn or measured.
+MnProc:		rs.w 	1		; Menu processing state: zero idle, -1 calculating, 1 active.
+Mn_ESave	equ	__RS		Fin du flip editeur \ End of editor swap range (exclusive).
+; The following fields are outside the editor/program swap range.
+MnRA3:		rs.l 	1		~~~~~~~~~~~~~~~~~~~ ; Saved register-frame address for menu callbacks.
+MnRA4:		rs.l 	1		; Purpose unresolved: no direct symbolic use found.
+MnPile:		rs.l 	1		; Saved stack pointer for return from a menu procedure.
+OMnBase:	rs.l 	1		; Pointer to the ON MENU dispatch-target table.
+OMnNb:		rs.w 	1		; Number of ON MENU dispatch targets.
+OMnType:	rs.w	1		; ON MENU dispatch type: GOTO, GOSUB or procedure.
+
+;		Def Scroll, reduit � 10 zones! \ DEF SCROLL, reduced to 10 zones!
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+NDScrolls	equ	10		; DEF SCROLL and SCROLL use zone numbers 1 through 10.
+DScrolls:	rs.w 	6*NDScrolls	; Ten six-word records: 12 bytes each, 120 bytes total.
+; Each record holds the low words of vertical and horizontal displacement,
+; second Y, second X, first Y and first X, in that order. SCROLL uses these to
+; copy the defined rectangle within the current screen.
+; Runtime reset marks each record undefined by writing $8000 to its first
+; word; it does not clear the other five. SCROLL checks that word, so a
+; definition whose first word is $8000 is also treated as undefined.
+
+;		Zone extra en plus, 72 octets libres! \ Extra area, 72 bytes available!
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; Offsets below are relative to GoTest_Dialog. The 72 bytes describe the
+; whole area, not the space still unused. The compiled runtime's periodic
+; test uses the GoTest entries as callback addresses when their paths run.
+GoTest_Dialog	rs.l	1		* 0 \ Dialog channel test callback.
+GoTest_Menus	rs.l	1		* 4 \ Menu interaction callback.
+GoTest_MenuKey	rs.l	1		* 8 \ Menu shortcut test callback.
+GoTest_GoMenu	rs.l	1		* 12 \ ON MENU dispatch callback.
+GoTest_Every	rs.l	1		* 16 \ EVERY dispatch callback.
+GoTest_OnBreak	rs.l	1		* 20 \ ON BREAK callback, checked for zero before use.
+		rs.l	1		* 24 \ Unnamed reserved longword; purpose unconfirmed.
+; Compiled-program state. Cur_Banks and Cur_Dialogs can point to the
+; corresponding list-head slots below, rather than directly to a list node.
+Cmp_CurBanks	rs.l	1		* 28 \ Current bank-list head.
+Cmp_CurDialogs	rs.l	1		* 32 \ Current dialog-list head.
+Cmp_AForNext	rs.l	1		* 36 \ Address of the current FOR/NEXT buffer.
+Cmp_AdLabels	rs.l	1		* 40 \ Address of the current label table.
+Cmp_LowPile	rs.l	1		* 44 \ Saved compiled-program stack position.
+Cmp_LowPileP	rs.l	1		* 48 \ Current program/procedure stack boundary.
+Cmp_NumProc	rs.l	1		* 52 \ Purpose unresolved: no direct symbolic use found.
+Cmp_ListInst	rs.l	1		* 56 \ Address of the compiled instruction-boundary table.
+Cmp_Ligne	rs.w	1		* 60 \ Saved source line number when line tracking is emitted.
+					* 62 \ First byte after the fields above.
+		rs.b	72-(__RS-GoTest_Dialog)	; Pad the area to 72 bytes: currently 10 bytes.
+
+
+; 		Dialogues
+; ~~~~~~~~~~~~~~~~~~~~~~~
+; Warm dialogue initialization clears both fields.
+IDia_BankPuzzle	rs.l	1	; RESOURCE BANK number, not a bank address; zero selects the default.
+; Dia_GetPuzzle resolves a nonzero number and checks for a resource bank.
+; It starts with the default resource and substitutes available sections
+; from the selected bank; the default must therefore still be available.
+IDia_Error	rs.l	1	; Saved dialogue-program error position returned by EDIALOG.
+; DIALOG OPEN and DIALOG RUN clear this before calling their dialogue helpers;
+; on helper failure they save D1 here. DIALOG BOX also saves D1 on failure
+; but does not clear this field on its success path. It is not an error code
+; or a reliable indication that the most recent dialogue operation failed.
+
+;		Patch monitor
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; Optional monitor hook addresses; zero means no hook at that call site.
+; Monitor setup installs the screen hooks. Expression evaluation temporarily
+; installs the error and compaction hooks, then clears them on its exit paths.
+Patch_ScCopy	rs.l	1	; Dialogue screen-update hook: refreshes the monitor's screen view.
+Patch_ScFront	rs.l	1	; Screen-front hook, also used around menu and dialogue interaction.
+; The monitor's hook has two entries: at +0 it hides the monitor, and at +4
+; it shows it again. Menu handling calls +0 on entry and +4 on normal exit.
+Patch_Errors	rs.l	1	; Error redirection hook; some commands also test it as a monitor flag.
+Patch_Menage	rs.l	1	; Hook reached after successful string compaction when the request fits.
+; The interpreter jumps to the error and compaction hooks rather than calling
+; them as ordinary subroutines. The monitor uses them to unwind or retry its
+; expression evaluation; their presence does not mean compaction always fits.
+
+; Verification ��
+; ~~~~~~~~~~~~~~~
+Ver_TableVerif	rs.b	1	; Purpose unresolved: no direct symbolic use found in the reference.
+Ver_NoReloc	rs.b	1	; Nonzero suppresses verifier relocation-event and payload recording.
+; Reserve_Reloc clears this byte for a new pass. VerMid increments it during
+; its preliminary string-variable check and decrements it on normal return,
+; before verifying the arguments again. This controls recording, not all
+; relocation work; an error exit from the preliminary check may bypass
+; the decrement. Byte arithmetic wraps.
+
+; 		Fichiers \ Files
+; ~~~~~~~~~~~~~~~~~~~~~~
+; Offsets within one file-channel record; these EQU values allocate no space.
+FhA:		equ 0		; Longword AmigaDOS file handle; zero marks the slot closed.
+FhT:		equ 4		; Type byte: bit 0 output, bit 1 input, bit 2 port, bit 7 random.
+FhF:		equ 6		; Longword pointer to the FIELD descriptor, when present.
+TFiche:		equ 10		; Record size in bytes; byte at offset 5 is not part of FhT.
+NFiche:		equ 10		; Number of records reserved and visited by CLOSE-all.
+ChrInp:		rs.w 1		; File INPUT line-ending and extra-byte control, set by SET INPUT.
+; The low byte is the line terminator. After matching it, INPUT consumes one
+; further byte if the high byte is nonnegative; it does not compare that byte
+; with the configured high byte. The default $0A0D matches CR and then reads
+; one more byte, normally LF. INPUT may also stop on its separate delimiter.
+Fichiers:	rs.b TFiche*NFiche	; Ten records, 100 bytes total.
+; GetFile accepts channel numbers 1..9 and maps them to records 0..8: it
+; rejects 10 despite the tenth reserved record. CLOSE-all visits all ten.
+; Prg_DataNew clears only each record's handle; it does not clear the type
+; or FIELD pointer. FiClean clears an entire record before opening a file.
+
+; 		AREXX
+; ~~~~~~~~~~~~~~~~~~~
+Arx_Port	rs.l	1	; Pointer to the public ARexx message port, or zero when cleared.
+Arx_Base	rs.l	1	; Open rexxsyslib.library base, or zero when cleared.
+Arx_Answer	rs.l	1	; Pending received RexxMsg pointer, not the reply text.
+; Arx_Message retains one accepted RXCOMM message until AREXX ANSWER replies
+; and clears this pointer. AREXX$(n) reads its argument strings. AREXX CLOSE
+; refuses a pending message; internal Arx_Close instead replies with RC_FATAL
+; to it and to queued messages before deleting the port and closing the library.
+; A dequeued message rejected by Arx_Message is cleared from Arx_Answer without
+; a reply in that path; runtime effects have not been verified.
+Arx_PortName	rs.b	32	; Zero-terminated port name: at most 31 input bytes plus terminator.
+; AREXX OPEN copies the name before Arx_Open checks whether ARexx is already
+; open. The port creation code stores the name address, so a second open
+; attempt can modify the existing port's name even if it then fails. An invalid
+; character can also leave a partially changed buffer; effects are unverified.
+
+;		Every
+; ~~~~~~~~~~~~~~~~~~~
+EveType:	rs.w 	1	; EVERY target type: GOSUB or procedure, encoded by the runtime.
+; The interpreter stores the source token; the compiled runtime uses zero
+; for GOSUB and -1 for a procedure. Do not assume the encodings match.
+EveLabel:	rs.l 	1	; Resolved EVERY label or procedure target; zero prevents dispatch.
+; The interpreter dispatches a nonzero target unless jumps are inhibited.
+; Compiled EveJump also rejects a target with its sign bit set; compiled
+; GoMenu tests this longword's high word as well. The reason and runtime
+; effects of that menu dependency remain unconfirmed.
+EveCharge:	rs.w 	1	; EVERY countdown reload value, in vertical-blank ticks.
+; EVERY setup accepts intervals 1..32766 and initializes T_EveCpt from this
+; value. The VBL routine decrements T_EveCpt even while EVERY is off; when
+; enabled and the signed countdown is nonpositive, the periodic test reloads
+; it before attempting dispatch. EVERY OFF does not reset these fields.
+
+;		Miscellenous
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~
+BuffSize:	rs.l 	1	; Purpose unresolved: no direct symbolic use found.
+AdrIcon:	rs.l 	1	; Pointer to the loaded default disk icon object, or zero.
+; Startup loads this object through icon.library. Shutdown frees it, and
+; Ed_SaveIcon passes it to the icon-writing routine when icons are enabled.
+DefPal:		rs.w 	32	; Working default palette: 32 colour words (64 bytes).
+; Initialized from PI_DefEPa during default-run setup; SCREEN creation and
+; DEFAULT PALETTE use this working copy. It is not itself a hardware register.
+DBugge		rs.l 	1	; Purpose unresolved: no direct symbolic use found.
+CallAd:		rs.l 	1	; Purpose unresolved: no direct symbolic use found.
+VarLongs	rs.b	8	; Purpose unresolved: no direct symbolic use found.
+VarLsls		rs.b	8	; Purpose unresolved: no direct symbolic use found.
+MathFlags	rs.b	1	; Program math-use and precision flags; saved in Prg_MathFlags.
+; Bit 0 marks floating-point use, bit 1 marks math-library function use,
+; and bit 7 selects double precision. The verifier sets these as it scans
+; expressions; runtime/compiler code uses them for math libraries, float
+; representation and double-precision storage. Other bits are not resolved.
+		rs.b	1	; Unnamed byte; purpose unresolved.
+
+; 		Donn�es t�l�commande
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; These bytes track different sides of editor-accessory support.
+Prg_Accessory	rs.b	1	; Nonzero when verification identifies a SET ACCESSORY program.
+; Verification marks the directive; compiled-program metadata restores the
+; marker when a compiled program is tested. It selects accessory startup
+; instead of normal program startup and prevents some editor-close actions.
+Ed_Zappeuse	rs.b	1	; Editor accessory-command mode and its mode bits.
+; Ed_ZapIn saves the current program state, sets this from the selected
+; editor command's mode flags and dispatches the accessory action. Editor
+; paths consult it to alter or suppress operations such as launching another
+; program or opening the file selector. Prg_DataNew clears it; it is distinct
+; from Prg_Accessory, which marks the current program as an accessory.
+
+
+;		Variables mises � zero par un RUN
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; ClearVar clears this range word by word when starting/resetting a program.
+DebRaz:		equ 	__RS	; Start offset of the reset range; this EQU allocates no bytes.
+PrintFlg:	rs.w 	1	; PRINT state: bit 7 means a string continues; bit 6 marks final output.
+PrintPos:	rs.l 	1	; Token-stream position saved while PRINT output is pending.
+PrinType:	rs.w 	1	; Purpose unresolved: no direct symbolic use found.
+PrintFile:	rs.l 	1	; File-record pointer for file INPUT/PRINT; zero selects non-file I/O.
+UsingFlg:	rs.w 	1	; Nonzero while formatting a USING expression during PRINT.
+ImpFlg:		rs.w 	1	; Nonzero selects printer output (LPRINT); zero selects normal PRINT.
+; Procedure return values, exposed through the typed PARAM accessors.
+ParamE:		rs.l 	1	; Integer result value stored by ENDPROC and read through PARAM.
+ParamF:		rs.l 	1	; Single-precision float result, or first longword of a double.
+ParamC:		rs.l 	1	; String result pointer.
+InputFlg:	rs.w 	1	; Purpose unresolved: only cleared by the error handler.
+ContFlg:	rs.w 	1	; Purpose unresolved: only cleared by the error handler.
+ContChr:	rs.l 	1	; Purpose unresolved: no direct symbolic use found.
+; Runtime error and recovery state. ErrorChr is a resume position/flags word;
+; bit 7 distinguishes the ON ERROR PROC path. OnErrLine stores its target.
+ErrorOn:	rs.w 	1	; Active error state/code, including encoded error context.
+ErrorChr:	rs.l 	1	; Saved error instruction position and resume-mode flag.
+OnErrLine:	rs.l 	1	; ON ERROR GOTO/PROC target address.
+TrapAdr		rs.l	1	; Instruction address registered by TRAP; zero when cleared.
+TrapErr		rs.w	1	; Encoded trapped-error result returned by TRAPERR.
+TVMax:		rs.w 	1	; Bytes reserved for direct-mode variables; prevents repeat allocation.
+; DATA cursors: DProc is the current program/procedure starting point.
+DProc:		rs.l 	1	; DATA search start for the current program or procedure.
+AData:		rs.l 	1	; Cursor within the current DATA statement; zero requests a new search.
+PData:		rs.l 	1	; Current DATA search/RESTORE position.
+MenA4:		rs.l 	1	; Saved instruction position used by PRINT and string-space retry.
+LockOld:	rs.l 	1	; Purpose unresolved: no direct symbolic use found.
+MnChoice:	rs.w 	1	; One-shot menu choice returned by CHOICE, then cleared.
+Angle:		rs.w 	1	; Angle mode: zero is radians; nonzero converts degree results/arguments.
+Ed_YaUTest	rs.b	1	; Ed_VaTester sets this when testing a modified program.
+ErrorRegs	rs.b	1	; Nonzero asks error handling to restore D6-D7 from ErrorSave.
+CallReg:	rs.l 	8+7	; D0-D7/A0-A6 register-value block used by machine-code CALL.
+OnBreak		rs.l	1	; ON BREAK PROC target; separate from the BREAK enable bit.
+Long_Var	rs.l	1	; Four-byte variable-size lookup; double precision makes float size 8.
+ParamF2		rs.l	1	; Second longword of the double-precision PARAM result.
+; Saved D6-D7 slots used by error handling.
+ErrorSave	rs.l	2		Sauvegarde D6-D7 pour erreurs
+; Debug-only snapshot of A3, D6 and D7.
+Chr_Debug	rs.l	3		*** Debuggage!
+
+FinRaz:		equ 	__RS	; Exclusive end of the range cleared by ClearVar.
+; FinSave shares this address, but the PRUN save/restore range begins at
+; DebSave (earlier in the workspace), not at DebRaz.
+FinSave:	equ 	__RS	; Exclusive end of the PRUN state snapshot.
+;		Fin de la zone pousse par PRUN \ End of the area saved by PRUN.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+; Verifier relocation log: linked buffers hold relocation events for pass two.
+Ver_Reloc	rs.l	1		Table de relocation
+; Address of the current chain-link slot: initially Ver_Reloc, then a buffer header.
+Ver_CReloc	rs.l	1		Current
+; Allocation threshold for the current buffer; new space is added when A4 reaches it.
+Ver_FReloc	rs.l	1		Maxi
+Ver_NBoucles	rs.w	1	; Current nesting depth across FOR, REPEAT, WHILE and DO loops.
+Ver_PBoucles	rs.w	1	; Byte position in the verifier's loop-entry stack.
+Ver_PrevTablA	rs.l	1	; Previous linked TablA entry, used to chain entries in source order.
+; Original note says "counter for blanking"; no direct symbolic uses found.
+FakeEvent_Cpt	rs.w	1		Compteur pour blanker
+; Optional disk-error handler; the file selector installs Fs_Error and clears it on close.
+Fs_ErrPatch	rs.l	1		Patch erreurs file selector...
+; First longword is the registered end-routine list head; the second has no direct use found.
+Sys_EndRoutines	rs.l	2		Routines de fin...
+; Interpreter return point, initialized to _IRet by New_ChrGet and pushed before transfers.
+Prg_InsRet	rs.l	1		Retour de zappeuse...
+
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+;             	Donn�es de Configuration Interpr�teur \ Interpreter configuration data
+;
+PI_Start	equ	__RS	; Base offset of the loaded interpreter configuration block.
+; Initialisation de la trappe \ Trap initialization
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; PI_ParaTrap is passed to the startup routine; the offsets below are relative to it.
+PI_ParaTrap	rs.l	1		0 - Adresse actualisation \ 0 - Refresh/update address
+PI_AdMouse	rs.l	1		4 - Adresse souris \ 4 - Mouse-bank address
+		rs.w	1		8 - Nombre de bobs \ 8 - Number of BOBs
+		rs.w	1		10- Position par defaut ecran!! \ 10 - Default screen position
+		rs.l	1		12- Taille liste copper \ 12 - Copper-list size
+		rs.l	1		16- Nombre lignes sprites \ 16 - Number of sprite lines
+; Taille des buffers \ Buffer sizes
+; ~~~~~~~~~~~~~~~~~~
+; ResVNom uses this size for the variable-name table in direct-mode and program verification.
+PI_VNmMax	rs.l	1		20- Buffer des noms de variable \ 20 - Variable-name buffer capacity (default 4 KiB).
+; ResDir treats this as a byte budget, caps it to available space, then rounds down to six-byte units.
+PI_TVDirect	rs.w	1		24- Variables mode direct \ 24 - Direct-mode variable-storage byte budget (default 42*6 bytes).
+; Used for the default program structure and editor-window buffers; a nonzero startup value can override it.
+PI_DefSize	rs.l	1		26- Taille buffer par defaut \ 26 - Default program/text-buffer size in bytes (default 32 KiB).
+; Directory
+; ~~~~~~~~~
+; ClearVar copies this into DirLNom; directory/device listings use that value as the name-field width.
+PI_DirSize	rs.w	1		30- Taille nom directory \ 30 - Directory-entry name-field width (default 30; SET DIR can change it).
+; The reference configuration supplies 128, but no direct symbolic use was found.
+PI_DirMax	rs.w	1		32- Nombre max de noms \ 32 - Maximum number of names (default 128); effect unresolved.
+; Faire carriage return lors de PRINT? \ Include carriage return in printer output?
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; Printer helpers consult this for CR/LF pairs: nonzero preserves CR; zero omits it.
+PI_PrtRet	rs.b	1		34- Return lors de 10 \ 34 - Keep CR before LF in printer output (default enabled).
+; Faire des icones? \ Create program icons?
+; ~~~~~~~~~~~~~~~~~
+; When nonzero, startup loads Def_Icon through icon.library and the editor saves it with the program.
+PI_Icons	rs.b	1		35- Faire de icones \ 35 - Enable program icons (default disabled).
+; Autoclose workbench? \ Automatically close Workbench at startup?
+; ~~~~~~~~~~~~~~~~~~~~
+PI_AutoWB	rs.b	1		36- Fermer automatiquement \ 36 - Automatically close Workbench at startup (default disabled).
+PI_AllowWB	rs.b	1		37- Close Workbench effective? \ 37 - Allow the CLOSE WORKBENCH instruction (default enabled).
+; Close editor? \ Allow the editor to be closed?
+; ~~~~~~~~~~~~~~~~~~~~
+PI_CloseEd	rs.b	1		38- Autoriser fermeture \ 38 - Permit CLOSE EDITOR (default enabled).
+PI_KillEd	rs.b	1		39- Autoriser fermeture \ 39 - Permit KILL EDITOR, subject to PI_CloseEd (default enabled).
+PI_FsSort	rs.b	1		40- Sort files \ 40 - Sort file-selector entries (default enabled).
+PI_FsSize	rs.b	1		41- Size of files \ 41 - Include file sizes in file-selector entries (default enabled).
+PI_FsStore	rs.b	1		42- Store directories \ 42 - Enable the stored-directory list in the file selector (default enabled).
+; Securite flags \ Security flag slots (reserved)
+; ~~~~~~~~~~~~~~
+; No named consumers were found for these slots; leave their purpose unspecified.
+		rs.b	1		43- Flag libre \ 43 - Free flag byte (configured default 0).
+		rs.b	4		44- 4 flags libres! \ 44 - Four free flag bytes.
+; Text reader \ Read-text window settings
+; ~~~~~~~~~~~
+PI_RtSx		rs.w	1		48- Taille X ecran Readtext \ 48 - Read-text screen width (default 640).
+PI_RtSy		rs.w	1		50- Taille Y ecran Readtext \ 50 - Read-text screen height (default 200).
+PI_RtWx		rs.w	1		52- Position X \ 52 - X position (default 129; no direct consumer found).
+PI_RtWy		rs.w	1		54- Position Y \ 54 - Y position (default 50).
+PI_RtSpeed	rs.w	1		56- Vitesse apparition \ 56 - Read-text window animation step (default 8).
+; File selector \ File-selector screen settings
+; ~~~~~~~~~~~~
+; The selector tries these dimensions first; if opening fails, it retries at 320 x 128.
+PI_FsDSx	rs.w	1		58- Taille X fsel \ 58 - File-selector screen width (default 448).
+PI_FsDSy	rs.w	1		60- Taille Y fsel \ 60 - File-selector screen height (default 158).
+PI_FsDWx	rs.w	1		62- Position X \ 62 - Remembered screen X position (default 177).
+PI_FsDWy	rs.w	1		64- Position Y \ 64 - Remembered screen Y position (default 70).
+PI_FsDVApp	rs.w	1		66- Vitesse app \ 66 - Screen animation step (default 8).
+; Ecran par defaut \ Default screen configuration
+; ~~~~~~~~~~~~~~~~
+PI_DefETx	rs.w	1		; Default screen width (default 320).
+PI_DefETy	rs.w	1		; Default screen height (default 200).
+PI_DefECo	rs.w	1		; Default screen bitplanes (default 4).
+PI_DefECoN	rs.w	1		; Default screen colours (default 16).
+PI_DefEMo	rs.w	1		; Default screen mode (default 0).
+PI_DefEBa	rs.w	1		; Default background colour (default 0).
+PI_DefEPa	rs.w	32		; 32-word palette copied to DefPal when the default screen is reset.
+PI_DefEWx	rs.w	1		; Default window X position (0 means unset; use the default-position fallback).
+PI_DefEWy	rs.w	1		; Default window Y position (0 means unset; use the default-position fallback).
+PI_DefAmigA	rs.l	1		; AMOS/Workbench switch shortcut (default Amiga-A, raw value $00404161).
+		rs.l	6		Pour extension! \ Reserved longwords for extensions.
+PI_End		equ	__RS		; End of this block; PI_End-PI_Start is used as its copy size.
+;
+;		Fin de la zone configuration interpreteur
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+; Ici et pas ailleurs! \ Here, and nowhere else!
+; ~~~~~~~~~~~~~~~~~~~~
+ValPi:		rs.l 	2		; Storage for PI in the active numeric precision.
+Val180:		rs.l 	2		; Storage for 180 in the active numeric precision.
+Equ_Base	rs.l	1		; Base pointer for the loaded equates file.
+
+; __________________________
+;
+; 		Mode Escape \ Escape-mode state
+; __________________________
+;
+Esc_TFonc	rs.l 	1		; No direct consumer found; purpose remains unresolved.
+Esc_Buf		rs.l 	1		; No direct consumer found; purpose remains unresolved.
+Esc_KMem	rs.l	1		; Head pointer to the Escape-mode input-history list.
+Esc_KMemPos	rs.l	1		; Current history entry while browsing input history.
+Direct		rs.w 	1		; Nonzero while the editor's direct mode is active.
+DirFlag		rs.w 	1		; Selects direct-mode verification when set.
+EsFlag		rs.w 	1		; Editor visibility-transition flag; used to coordinate hide/appear.
+Es_LEd		rs.b	LEd_Size	; Line-editor state block used for Escape-mode input.
+; _______________________
+;
+; 		Editeur \ Editor
+; _______________________
+;
+
+; Pointeurs sur zones de chaines \ String-area header tags
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Ed_ConfigHead	equ	"ApCf"		; Configuration header tag; no direct consumer found.
+Ed_QuitHead	equ	"ApLC"		; Header checked and written for the editor warm-start state file.
+
+; Adresse des elements de configuration \ Configuration and resource pointers
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Ed_Config	rs.l	1		; Pointer to the loaded editor configuration data.
+Ed_Systeme	rs.l	1		Ne pas changer l'ordre \ Do not change the order; pointer to editor system strings.
+EdM_Messages	rs.l	1		; Pointer to editor menu messages.
+Ed_Messages	rs.l	1		; Pointer to editor dialog and interface messages.
+Ed_TstMessages	rs.l	1		; Pointer to test-time error messages.
+Ed_RunMessages	rs.l	1		; Pointer to run-time error messages.
+Ed_MnPrograms	rs.l	1		; Pointer to program names and commands used by the launch menu.
+EdM_User	rs.l	1		; Pointer to user-menu definitions.
+EdM_Definition	rs.l	1		; Pointer to the standard menu definitions.
+
+
+; Donn�es normales \ General editor data
+; ~~~~~~~~~~~~~~~~
+Ed_Banks	rs.l	1		; Editor bank-context slot; Ed_SetBanks points Cur_Banks here.
+Ed_Dialogs	rs.l	1		; Editor dialog-context slot; Ed_SetBanks points Cur_Dialogs here.
+
+Edt_List	rs.l	1		; Head of the linked list of editor-window/program records.
+Edt_Current	rs.l	1		; Currently selected editor-window/program record.
+Edt_Runned	rs.l	1		; Editor record for the running program; cleared when it returns.
+
+Ed_Prg2ReLoad	rs.l	1		; Saved editor/program state used to reload a program after running it.
+Ed_BankGrab	rs.w 	1		; No direct consumer found; purpose remains unresolved.
+Ed_BankFlag	rs.w 	1		; No direct consumer found; purpose remains unresolved.
+Ed_ZapCounter	rs.w	1		; Counts editor-loop passes while a Zappeuse callback settles.
+Ed_ZapError	rs.w	1		; Zappeuse callback result/error code.
+Ed_ZapMessage	rs.l	1		; Message associated with a Zappeuse callback result.
+Ed_ZapParam	rs.l	1		; Parameter saved for the active Zappeuse callback.
+Ed_ADialogues	rs.l	1		; Pointer to the editor's open dialog-channel structure.
+Ed_VDialogues	rs.l	1		; Pointer to the editor dialog-channel variables.
+Ed_DiaCopyD	rs.l	1		; Start of the current string record in the dialog copy buffer.
+Ed_DiaCopyC	rs.l	1		; Current write position in the dialog copy buffer.
+
+EdMa_Changed	rs.b	1		; Tracks editor-macro changes for save-on-quit handling.
+Ed_FUndo	rs.b	1		; Suppresses undo recording while undo/redo changes are applied.
+Ed_SCallFlags	rs.b	1		; Pending editor-call flags passed to split-window handling.
+EdC_Changed	rs.b	1		; Tracks editor-configuration changes and save handling.
+
+EdMa_Head	equ	"ApMa"		; Four-byte signature for AMOSPro macro files.
+EdMa_List	rs.l	1		; Head pointer to the editor's linked list of keyboard macros.
+EdMa_Play	rs.l	1		; Pointer into the macro currently being played.
+EdMa_Tape	rs.w	1		; Macro-recording state/offset; zero means not recording.
+EdMa_Change	rs.b	1		; Set when macro data changes; no direct read found.
+Ed_CuFlag	rs.b	1		; Tracks whether the editor text cursor is displayed.
+
+Ed_AutoSaveRef	rs.l	1		; VBL-count reference for the editor autosave interval; -1 restarts timing.
+Ed_Avert	rs.w	1		; Count of stacked editor warning messages currently displayed.
+
+Ed_Ty		rs.w	1		; Usable editor text rows; sizes the per-window text buffer.
+Ed_Block	rs.l	1		; Pointer to the stored editor block used by cut/copy/paste.
+Ed_BufE:	rs.l 	1		; Base of the editor-window text buffer area.
+Ed_BufT:	rs.l 	1		; Tokenisation and temporary text-work buffer.
+Ed_WindowToDel	rs.l	1		; Editor-window record queued for deletion.
+Ed_EtCps	rs.b 	1		; No direct consumer found; purpose remains unresolved.
+Ed_EtatAff	rs.b	1		; Pending status-line refresh flags shared across editor windows.
+Ed_EtXX		rs.b	8		; X positions of the eight editor status-line fields.
+Ed_EtOCps	rs.b 	1		; No direct consumer found; purpose remains unresolved.
+EdC_Modified	rs.b	1		; Signals editor configuration/menu changes requiring a redraw.
+Ed_MemoryX	rs.w	1		; X coordinate for the editor memory sliders.
+Ed_MemorySx	rs.w	1		; Width of the editor memory sliders.
+
+Ed_Resource	rs.l	1		; Base of editor resource bank 6 ("Reso"), used for screen graphics, dialogues and palette.
+
+Ed_ExtTitles	rs.l	26		; Name suggests extension-title storage; no direct consumer found, use unresolved.
+
+Ed_MKey		rs.b	1		; One-loop flags for newly observed mouse-button presses.
+Ed_MkFl		rs.b	1		; Latches each mouse-button press until its release is observed.
+Ed_MkIns	rs.b	1		; Current MouseKey button-state bitmask.
+Ed_OMKey	rs.b	1		; Previous MouseKey sample, used to detect stable/repeated input.
+Ed_BigView	rs.b	1		; No direct consumer found; purpose remains unresolved.
+Ed_LinkTokCur	rs.b	1		; No direct consumer found; purpose remains unresolved.
+
+Ed_MkCpt	rs.w	1		; Counts unchanged MouseKey samples for click/repeat handling.
+Ed_WMax		rs.w	1		; Maximum editor windows allowed by the available screen height.
+Ed_SchLong	rs.b	1		; Length of the search string.
+Ed_RepLong	rs.b 	1		; Length of the replacement string.
+Ed_Opened	rs.b	1		; Whether the editor is currently open.
+Ed_TstMesOn	rs.b	1		; Tracks whether the large-program test warning is displayed.
+Ed_NewAppear	rs.b	1		; Low-memory cleanup countdown after the editor reappears.
+Ed_Ok		rs.b	1		; Editor-ready/installed state flag.
+
+Ed_NoAff	rs.b	1		; No direct consumer found; purpose remains unresolved.
+Ed_Warm		rs.b	1		; Marks completed cold initialization and selects the warm re-entry path.
+Ed_Disk		rs.w	1		; Only a commented-out reference found; purpose remains unresolved.
+Ed_FSel		rs.w	1		; Nonzero while the editor's file-selector call is active.
+
+Ed_SchBuf	rs.b 	34		; Search-string buffer used by SEARCH and SEARCH NEXT/PREVIOUS.
+Ed_RepBuf	rs.b 	34		; Replacement-string buffer used by REPLACE.
+
+EdM_Table	rs.l	1		; Allocated table of menu objects.
+EdM_TableSize	rs.l	1		; Size in bytes of the allocated menu-object table.
+EdM_TableAMOS	rs.l	1		; Start of the AMOS menu objects within EdM_Table.
+EdM_MenuAMOS	rs.l	1		; AMOS menu definitions following the regular menu definitions.
+EdM_MessAMOS	rs.l	1		; Messages corresponding to the AMOS menu definitions.
+EdM_PosHidden	rs.w	1		; Starting position when listing hidden programs in the AMOS menu.
+EdM_Flag	rs.b	1		; Set while editor and program menu state is being swapped.
+Ed_RunnedHidden	rs.b	1		; Marks a program running beneath the editor for special return handling.
+Ed_MemCurrent	rs.l	1		; Available chip and fast memory, used by the low-memory menu check.
+Dia_Magic	rs.l	1		; "NobL" skips saving dialog screen blocks when chip memory is low.
+
+EdM_Copie	rs.b	Mn_ESave-Mn_SSave	; Temporary copy of menu state exchanged when switching editor/program menus.
+Ed_Boutons	rs.b	Bt_Long*14		; Storage for 14 editor button records.
+
+
+SlDelai		equ 	10		; Delay count before refreshing the vertical slider after editor changes.
+
+; Zone de sauvegarde de la config Editeur
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Ed_DConfig	equ	__RS		; Start of the editor configuration block saved to the config file.
+; Screen definition
+Ed_Sx		rs.w	1		; Editor screen width.
+Ed_Sy		rs.w	1		; Editor screen height.
+Ed_Wx		rs.w	1		; X position used when opening the editor screens.
+Ed_Wy		rs.w	1		; Y position used when opening the editor screens.
+Ed_VScrol	rs.w	1		; Vertical movement step for editor screen transitions.
+Ed_Inter	rs.b	1		; Selects interlaced display when opening the editor screen.
+		rs.b	1		; Reserved byte in the saved configuration layout.
+; Colour back
+Ed_ColB		rs.w	1		; Editor screen background colour.
+; Length UNDO
+Ed_LUndo	rs.l	1		; Configured undo-buffer length; no direct consumer found in current source.
+Ed_NUndo	rs.l	1		; Undo-history entry limit used when allocating each program's undo table.
+; Untok case
+DtkMaj1		rs.b	1		; Keyword detokenization case: lower, upper, or initial-capital style.
+DtkMaj2		rs.b	1		; Variable/label detokenization case: lower, upper, or initial-capital style.
+; Flags
+Ed_SvBak	rs.b	1		; Enables creating a .BAK file before saving a program.
+EdM_Keys	rs.b	1		; Shows or hides keyboard shortcuts in editor menus.
+Esc_KMemMax	rs.w	1		; Maximum number of entries retained in Escape-mode input history.
+; Colour palette
+Ed_Palette	rs.w	8		; Eight colours used by the editor screen palette.
+; Escape mode positions
+Es_Y1		rs.w	1		; Vertical position of the top screen in Escape mode.
+Es_Y2		rs.w	1		; Vertical boundary/position of the lower screen in Escape mode.
+; Security!
+		rs.l	7		; Reserved configuration area (marked "Securite" in the defaults).
+; Flags change within the editor
+Ed_AutoSave	rs.l	1		; Autosave interval in vertical-blank ticks; zero disables autosave.
+Ed_AutoSaveMn	rs.l	1		; Autosave interval as entered in minutes in the editor settings.
+Ed_SchMode	rs.w 	1		; Search/replace options, including case, direction, and turbo mode.
+Ed_Tabs		rs.w	1		; Number of spaces inserted by TAB and removed by SHIFT+TAB.
+Esc_Output	rs.b	1		; Selects whether Escape-mode output goes to the editor screen.
+Ed_QuitFlags	rs.b	1		; Quit options: confirm, save config, save macros, and save program definitions.
+Ed_Insert	rs.b	1		; Selects insert or overwrite editing mode.
+Ed_Sounds	rs.b	1		; Enables or disables editor sound effects.
+
+; Programmes autoload
+; ~~~~~~~~~~~~~~~~~~~
+Ed_AutoLoad	rs.b	3*184	; 184 three-byte command assignments: flags, program-path message index, optional command-line message index.
+; Touches par defaut
+; ~~~~~~~~~~~~~~~~~~
+Ed_KFonc	rs.b	3*184	; Default keyboard-shortcut data for 184 editor functions.
+		rs.b	2		; Padding to align the following longword.
+
+Ed_Code		rs.l	1		; Editor-config version tag ("1.10" in defaults); no direct comparison found.
+
+Ed_FConfig	equ	__RS		; End of the editor config block; used to calculate its size.
+
+; Find de la config editeur
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+********************************* Total data length
+DataLong:	equ __RS	; Total byte length of this data area; used when allocating runtime data space.
+
+;	Flags banques
+; ~~~~~~~~~~~~~~~~~~~
+Bnk_BitData	equ	0		; Bit position identifying a DATA bank in bank-type flags.
+Bnk_BitChip	equ	1		; Bit position identifying a CHIP bank in bank-type flags.
+Bnk_BitBob	equ	2		; Bit position identifying a BOB bank in bank-type flags.
+Bnk_BitIcon	equ	3		; Bit position identifying an icon bank in bank-type flags.
+
+; _____________________________________________________________________________
+;
+;				 	D�finition d'un programme
+; _____________________________________________________________________________
+;
+
+		RsReset
+
+Prg_Next	rs.l	1		0 Prochain dans la liste \ Next program-structure link in the global list.
+
+Prg_NLigne:	rs.w 	1		2 Nombre de lignes \ Number of source lines in the program.
+
+Prg_StMini	rs.l	1		6 Buffer de stockage \ Base address of the allocated source buffer.
+Prg_StTTexte	rs.l 	1		10	; Allocated source-buffer capacity in bytes.
+Prg_StHaut	rs.l 	1		14	; Upper/end address of the allocated source buffer.
+Prg_StBas	rs.l	1		18	; Current start address of source text within the buffer.
+Prg_Banks	rs.l	1			; Address of this program's bank table.
+Prg_Dialogs	rs.l	1			; Address of this program's dialog data table.
+Prg_StModif	rs.b 	1		Listing modifie \ Set when source changes; causes the program to be tested again.
+Prg_Change	rs.b	1		Sauver le programme \ Marks program changes that still need saving.
+Prg_Edited	rs.b	1		Une fenetre? \ Count of editor windows currently using this program structure.
+Prg_NoNamed	rs.b	1		Numero de la structure \ Marks an unnamed program saved temporarily for reload.
+Prg_Not1.3	rs.b	1		Compatible 1.3? \ Set when the program is not in the AMOS 1.3 format.
+Prg_Reloaded	rs.b	1		Program modified? \ Marks a program reloaded during execution for editor return handling.
+Prg_MathFlags	rs.b	1		Flags mathematiques \ Per-program math settings, including the double-precision flag.
+		rs.b	1
+
+Prg_Previous	rs.l	1		Programme precedent \ Previous program in the nested execution chain.
+Prg_RunData	rs.l	1		Donn�e si PRUN \ Saved interpreter state to restore when the nested program returns.
+Prg_ZapData	rs.l	1			; Saved interpreter state while an editor accessory command runs.
+Prg_AdEProc	rs.l 	1		Procedure d'erreur \ Procedure address used to position the editor at an error.
+Prg_XEProc	rs.w 	1			; Saved horizontal cursor position for procedure-error positioning.
+
+Prg_Undo	rs.l	1		Buffer undo \ Base address of this program's undo history.
+Prg_PUndo	rs.l	1		Position dans buffer \ Current position in the undo-history buffer.
+Prg_LUndo	rs.l	1		Longueur du buffer actuel \ Allocated undo-history buffer size in bytes.
+Prg_TUndo	rs.l	1		Longueur totale buffer \ Total bytes held by dynamically allocated undo records.
+Prg_Marks	rs.l 	10			; Ten source-navigation marks for this program.
+
+Prg_NamePrg	rs.b	128		Nom du programme \ Program filename/name storage.
+Prg_Long	equ	__RS				; Total size of one program-structure record.
+
+
+; _____________________________________________________________________________
+;
+;				 	Definition d'une edition / Definition of an editor window
+; _____________________________________________________________________________
+;
+
+		RsReset
+Edt_Next	rs.l	1		Edition suivante \ Next editor-window record in the editor list.
+Edt_Prg		rs.l	1		Adresse structure programme \ Pointer to the program structure shown by this editor window.
+Edt_BufE	rs.l	1		Adresse buffer edition \ Pointer to this editor window's line-display buffer.
+
+; Donn�es affichage
+Edt_Order	rs.w	1		Numero d'ordre dans l'affichage \ Display order of this visible editor window.
+Edt_Window	rs.w	1		Numero des diverse zones / fenetres \ Window ID used for this editor's text window.
+Edt_WindEtat	rs.w	1				; Window ID for the editor status line.
+Edt_Zones	rs.w	1					; Base zone ID reserved for this editor window.
+Edt_ZEtat	rs.w	1					; Zone ID for the editor status line.
+Edt_ZBas	rs.w	1					; Zone ID for the bottom area of the editor window.
+
+Edt_X		rs.w	1		Coordonnees de la fenetre \ Window X coordinate; no direct consumer found.
+Edt_Y		rs.w	1			; Top Y coordinate of this editor window on screen.
+Edt_Sy		rs.w	1			; Total editor-window height in pixels; computed but no direct read found.
+Edt_WindX	rs.w	1			; X position of the text window within the editor screen.
+Edt_WindY	rs.w	1			; Y position of the text window, below the status line.
+Edt_WindSx	rs.w	1			; Text-window width in pixels.
+Edt_WindSy	rs.w	1			; Text-window height in pixels.
+Edt_WindTx	rs.w	1			; Text-window width in character columns.
+Edt_WindTy	rs.w	1			; Text-window height in text rows.
+Edt_WindOldTy	rs.w	1			; Previous text-row height restored when reopening a collapsed window.
+Edt_WindEX	rs.w	1			; X position of the status-line window.
+Edt_WindEY	rs.w	1			; Y position of the status-line window.
+Edt_WindESx	rs.w	1			; Width of the status-line window in pixels.
+Edt_BasY	rs.w	1			; Y position of the lower boundary area of the editor window.
+Edt_EtMess	rs.w 	1			; Countdown before a temporary status-line message is cleared.
+Edt_EtAlert	rs.l 	1			; Pointer to the alert message displayed in the status line.
+
+Edt_SInit	equ	__RS		Zone � remettre � zero \ Start of the editor-state range intended for reset; no direct use found.
+Edt_SReload	equ	__RS				; Start of the editor state saved/restored during program reload.
+Edt_SSplit	equ	__RS				; Start of cursor and scroll state copied when splitting an editor window.
+Edt_XPos	rs.w 	1		Positions texte dans fenetre \ Horizontal scroll offset of the source text.
+Edt_YPos	rs.w 	1					; First source line shown at the top of the editor window.
+Edt_XCu		rs.w 	1		Positions curseur \ Cursor column in the current editor view.
+Edt_YCu		rs.w 	1					; Cursor row in the current editor view.
+Edt_DebProc	rs.l 	1					; Address of the enclosing procedure while locating a source line.
+Edt_CurLigne	rs.l 	1		Recherche \ Address of the current tokenized source line.
+Edt_LEdited	rs.w	1		Flag ligne editee \ Nonzero while the current line has un-tokenized edits; autosave waits until it is cleared.
+Edt_EInit	equ	__RS				; End of the editor-state reset range; no direct use found.
+Edt_EReload	equ	__RS				; End of the editor-state range copied during program reload.
+Edt_ESplit	equ	__RS				; End of the cursor/scroll range copied when splitting an editor window.
+
+Edt_XBloc	rs.w	1		Position bloc \ Horizontal column of the block-selection anchor.
+Edt_YBloc	rs.w	1			; Source line of the block-selection anchor; negative means no active block.
+Edt_YOldBloc	rs.w	1			; Previous cursor line used to refresh the block highlight.
+
+Edt_LinkPrev	rs.l	1		Links de fenetre \ Previous editor view in the linked split-window chain.
+Edt_LinkNext	rs.l	1			; Next editor view in the linked split-window chain.
+Edt_LinkScroll	rs.l	1			; Pointer to the editor view whose vertical scrolling is synchronized.
+Edt_LinkYOld	rs.w	1			; Previous absolute cursor line used to calculate the synchronized scroll delta.
+
+Edt_Hidden	rs.b	1		Fenetre cachee \ Visibility state: visible, hidden, or closed without initialized zones.
+Edt_LinkFlag	rs.b	1		Fenetre linkee \ Recursion guard while propagating synchronized scrolling.
+Edt_First	rs.b	1		Premiere fenetre affichee? \ Nonzero if this is the first visible editor window.
+Edt_Last	rs.b	1		Derniere fenetre affichee? \ Nonzero if this is the last visible editor window.
+Edt_EtatAff	rs.b	1		Flags ligne d'etat \ Pending status-line updates, including cursor, name, and alert changes.
+Edt_PrgDelete	rs.b	1		Programme � effacer en retour \ Request to delete this program structure when the run returns.
+Edt_ASlY	rs.b	1		Compteur affichage slider \ Countdown before refreshing the vertical slider.
+		rs.b	1			; Padding to align the following slider data.
+
+Edt_SlV		rs.b	Sl_Long		Structure slider \ Vertical slider control record for this editor window.
+Edt_Bt1		rs.b	Bt_Long		Structures bouton \ First of the three editor-button control records.
+Edt_Bt2		rs.b	Bt_Long			Second editor-button control record.
+Edt_Bt3		rs.b	Bt_Long			Third editor-button control record.
+		rs.w	1				; Unlabelled reserved word in the editor structure.
+Edt_Long	equ	__RS		Longueur de la structure \ Total size of the editor structure.
+
+;						Flags de la ligne d'etat \ Status-line flags
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+EtA_Caps	equ	0				; Bit 0 is named Caps; its active status-line behavior is unclear.
+EtA_Ins		equ	1				; Request an insert/overwrite indicator refresh.
+EtA_X		equ	2				; Request a cursor-column refresh.
+EtA_Y		equ	3				; Request a current-line refresh.
+EtA_Nom		equ	4				; Request a program-name refresh.
+EtA_Free	equ	5				; Request a free-space indicator refresh.
+EtA_Clw	equ	6				; Request the status-line background/state to be redrawn.
+EtA_Alert	equ	7				; Alert-message update; handled separately from the other status fields.
+EtA_BXY	equ	%00001100				; Combined mask for the cursor-column and current-line flags.
+EtA_BAll	equ	%01111111				; Mask for bits 0-6; alert updates use EtA_Alert separately.
+
+;			AREXX \ ARexx return codes, action flags, and structure offsets
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~
+RC_OK			equ	0				; Successful return code.
+RC_WARN			equ	5				; Warning return code.
+RC_ERROR		equ	10				; Error return code.
+RC_FATAL		equ	20				; Fatal return code; used when closing with unanswered messages.
+RXCODEMASK		equ 	$FF000000			; Mask selecting the action type in rm_Action.
+RXCOMM			equ	$01000000			; Action type identifying an ARexx command message.
+RXFUNC			equ	$02000000			; Action type identifying an ARexx function message.
+RXFF_RESULT		equ	$00020000			; rm_Action flag indicating that a result is requested.
+ra_Length		equ	4				; Offset of the argument-string length field.
+ra_Buff			equ	8				; Offset of the argument-string data buffer.
+rm_Result1		equ	$20				; Rexx message offset for the primary return code.
+rm_Result2		equ	$24				; Rexx message offset for the secondary result value.
+rm_Sdtin		equ	$74				; Rexx message offset named Sdtin in this source; spelling preserved.
+rm_Sdout		equ	$78				; Rexx message offset named Sdout in this source; spelling preserved.
+rm_Args			equ	$28				; Rexx message offset for the argument-string pointer array.
+rm_Action		equ	$1c				; Rexx message offset for action type and flags.
+
+;		Main Token list Special Tokens
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; These word-sized IDs identify token kinds in tokenised BASIC lines; some are followed by token payload data.
+_TkEg           equ     $FFFFFFA2 ; "=" equality operator.
+_TkM            equ     $FFFFFFCA ; Minus operator.
+_TkPow          equ     $FFFFFFF6 ; Power/exponent operator.
+_TkVar          equ     $00000006 ; Variable token, followed by its encoded name and metadata.
+_TkLab          equ     $0000000C ; Label declaration token.
+_TkPro          equ     $00000012 ; Procedure declaration token.
+_TkLGo          equ     $00000018 ; Label or line-number target token.
+_TkBin          equ     $0000001E ; Binary integer literal.
+_TkCh1          equ     $00000026 ; Double-quoted string literal.
+_TkCh2          equ     $0000002E ; Single-quoted string literal.
+_TkHex          equ     $00000036 ; Hexadecimal integer literal.
+_TkEnt          equ     $0000003E ; Decimal integer literal.
+_TkFl           equ     $00000046 ; Floating-point literal.
+_TkExt          equ     $0000004E ; Extension instruction token, followed by extension and token identifiers.
+_TkDP           equ     $00000054 ; Colon separator.
+_TkVir          equ     $0000005C ; Comma separator.
+_TkPVir         equ     $00000064 ; Semicolon separator.
+_TkDieze        equ     $0000006C ; "#" token.
+_TkPar1         equ     $00000074 ; Opening parenthesis.
+_TkPar2         equ     $0000007C ; Closing parenthesis.
+_TkBra1         equ     $00000084 ; Opening square bracket.
+_TkBra2         equ     $0000008C ; Closing square bracket.
+_TkTo           equ     $00000094 ; TO keyword.
+_TkNot          equ     $0000009C ; NOT operator.
+_TkSwap         equ     $000000A6 ; SWAP keyword.
+_TkDFn          equ     $000000B0 ; DEF FN declaration token.
+_TkFn           equ     $000000BC ; FN function token.
+_TkFol          equ     $000000D4 ; Token mnemonic; exact role is not established by the inspected source.
+_TkAs           equ     $000001E6 ; AS keyword.
+_TkCall         equ     $000001EE ; CALL keyword.
+_TkBcl1         equ     $0000023C ; Alternate name for the FOR token code.
+_TkFor          equ     $0000023C ; FOR loop statement.
+_TkNxt          equ     $00000246 ; NEXT loop terminator.
+_TkRpt          equ     $00000250 ; REPEAT loop statement.
+_TkUnt          equ     $0000025C ; UNTIL loop condition terminator.
+_TkWhl          equ     $00000268 ; WHILE loop condition.
+_TkWnd          equ     $00000274 ; WEND loop terminator.
+_TkDo           equ     $0000027E ; DO loop statement.
+_TkLoo          equ     $00000286 ; LOOP terminator.
+_TkExIf         equ     $00000290 ; EXIT IF conditional exit.
+_TkExit         equ     $0000029E ; EXIT statement.
+_TkGto          equ     $000002A8 ; GOTO branch.
+_TkGsb          equ     $000002B2 ; GOSUB branch.
+_TkIf           equ     $000002BE ; IF conditional.
+_TkThen         equ     $000002C6 ; THEN branch clause.
+_TkElse         equ     $000002D0 ; ELSE branch clause.
+_TkEndI         equ     $000002DA ; END IF terminator.
+_TkOnE          equ     $000002E6 ; ON ERROR handler declaration.
+_TkOnB          equ     $000002F4 ; ON BREAK handler declaration.
+_TkOMen         equ     $00000308 ; ON MENU handler declaration.
+_TkOn           equ     $00000316 ; ON statement token.
+_TkRLab         equ     $0000031E ; Label-related token; exact role is not established by its consumers.
+_TkRes          equ     $00000330 ; RESUME statement token.
+_TkPpp          equ     $0000033C ; POP PROC statement token.
+_TkEve          equ     $0000034A ; EVERY event-handler statement.
+_TkBcl2         equ     $00000355 ; Block-control token; exact role is not established by its consumers.
+_TkStp          equ     $00000356 ; STEP loop increment clause.
+_TkProc         equ     $00000376 ; Procedure declaration or boundary marker.
+_TkPrc          equ     $00000386 ; PROC procedure-call token.
+_TkEndP         equ     $00000390 ; END PROC terminator.
+_TkSha          equ     $0000039E ; SHARED variable declaration.
+_TkGlo          equ     $000003AA ; GLOBAL variable declaration.
+_TkData         equ     $00000404 ; DATA statement.
+_TkRead         equ     $0000040E ; READ statement.
+_TkRest         equ     $00000418 ; RESTORE statement.
+_TkInc          equ     $00000444 ; INC statement.
+_TkDec          equ     $0000044E ; DEC statement.
+_TkAd2          equ     $00000458 ; Internal ADD form with two operands.
+_TkAd4          equ     $00000462 ; Internal ADD form with four operands.
+_TkHPr          equ     $0000046A ; ?# shorthand token for PRINT #.
+_TkPr           equ     $00000476 ; ? shorthand token for PRINT.
+_TkLPr          equ     $00000482 ; LPRINT statement.
+_TkUsing        equ     $000004A6 ; USING format clause.
+_TkDInp         equ     $000004B2 ; DINPUT statement.
+_TkDLInp        equ     $000004BE ; DLINE INPUT statement.
+_TkInp          equ     $000004D0 ; INPUT statement.
+_TkLInp         equ     $000004DC ; LINE INPUT statement.
+_TkSBu          equ     $000004FE ; Internal SET BUFFER marker.
+_TkMid1         equ     $0000050E ; MID$ token form; distinction from _TkMid2 is unclear here.
+_TkMid2         equ     $00000546 ; MID$ token form; distinction from _TkMid1 is unclear here.
+_TkVptr         equ     $00000614 ; Token mnemonic; exact role is not established by the inspected code.
+_TkDim          equ     $00000640 ; DIM statement.
+_TkRem1         equ     $0000064A ; REM comment token.
+_TkRem2         equ     $00000652 ; Apostrophe comment token.
+_TkSort         equ     $00000658 ; SORT token.
+_TkFnd1         equ     $00000662 ; FIND-related token; exact role is not established by the inspected code.
+_TkMin          equ     $000006EA ; MIN token.
+_TkMax          equ     $000006F6 ; MAX token.
+_TkMat1         equ     $00000702 ; MAT token form 1; exact distinction is unclear here.
+_TkMat2         equ     $00000790 ; MAT token form 2; exact distinction is unclear here.
+_TkDMn          equ     $0000081E ; Alias for _TkSMn; exact role is not established by the inspected code.
+_TkSMn          equ     $0000081E ; Alias for _TkDMn; exact role is not established by the inspected code.
+_TkXMn          equ     $00000832 ; Token mnemonic; exact role is not established by the inspected code.
+_TkYMn          equ     $00000840 ; Y MENU token, paired with X MENU expression handling.
+_TkMnK          equ     $0000084E ; MENU KEY instruction.
+_TkIMn1         equ     $00000862 ; Menu-related token form; exact operation is not established here.
+_TkMnCl         equ     $00000934 ; Threshold used by the menu syntax check; not identified as a command.
+_TkIMn2         equ     $00000956 ; Alias for _TkMnD, the MENU DEL token.
+_TkMnD          equ     $00000956 ; MENU DEL instruction.
+_TkMenu         equ     $00000964 ; MENU instruction.
+_TkFMn          equ     $00000970 ; Menu-related function token; exact operation is unclear here.
+_TkScD          equ     $00000A18 ; SCREEN DISPLAY token.
+_TkScO          equ     $00000A36 ; SCREEN OFFSET token.
+_TkScS          equ     $00000A4E ; SCREEN SIZE token.
+_TkScr          equ     $00000C6E ; SCREEN-related token; exact use is not established by its consumers.
+_TkDPal         equ     $00000CD8 ; DEFAULT PALETTE instruction.
+_TkPal          equ     $00000CFC ; PALETTE instruction.
+_TkRn           equ     $00000DDC ; RAINBOW target token in channel expressions.
+_TkFade         equ     $00000DFE ; FADE instruction.
+_TkPoL          equ     $00000EAC ; POLYLINE instruction.
+_TkPoG          equ     $00000EBA ; POLYGON instruction.
+_TkFld          equ     $00001948 ; FIELD instruction.
+_TkSpr          equ     $00001A94 ; SPRITE channel target.
+_TkBob          equ     $00001B9E ; BOB channel target.
+_TkChan         equ     $00001F94 ; CHANNEL-related token.
+_TkAMOSPro      equ     $00002561 ; AMOSPro-specific instruction token.
+_TkSetA         equ     $00002578 ; SET ACCESSORY instruction.
+_TkML           equ     $0000258C ; Marker for a machine-language procedure.
+_TkTrap         equ     $0000259A ; TRAP instruction.
+_TkElsI         equ     $000025A4 ; ELSE IF conditional clause.
+_TkIncl         equ     $000025B2 ; INCLUDE directive.
+_TkArray        equ     $000025C0 ; ARRAY token.
+_TkEqu          equ     $00002A40 ; EQU structure/directive token.
+_TkLVO          equ     $00002A4A ; LVO (library-vector offset) token.
+_TkStru         equ     $00002A54 ; STRUC structure token.
+_TkStruS        equ     $00002A64 ; STRUC$ structure-string token.
+_TkDFl          equ     $00002B6A ; Double-precision floating-point literal.
+_TkDPre         equ     $00002B84 ; Double-precision mode token; sets the math precision flag.
+_TkStack        equ     $00002B9E ; STACK-related token; exact operation is not established here.
+_TkAPCmp	equ	$00002BF4 ; Marker identifying a compiled AMOSPro procedure.
+
+;		File Selector specials
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+		RsReset
+Fs_Sp		rs.l	1		; Saved stack pointer restored on selector error or close.
+Fs_OldEc	rs.w	1		; Previously active screen number; -1 means no prior screen.
+Fs_AdEc	rs.l	1		; Address of the file selector screen structure.
+Fs_Channel	rs.l	1		; Dialog-channel pointer; -1 denotes the non-task fallback path.
+Fs_Variables	rs.l	1		; Pointer to the file selector dialog's variable block.
+Fs_Input	rs.w	1		; User action code returned by the dialog task.
+Fs_Command	rs.w	1		; Main-loop commands: refresh list/slider, wait for input, or quit.
+Fs_Waiting	rs.w	1		; Handshake: 1 while awaiting input, 0 when resumed, -1 when exiting.
+Fs_Click	rs.w	1		; Previous file-list row, used to detect a double-click.
+
+Fs_Array	rs.b	1		; First custom dialog-array descriptor byte (initialized to 1).
+		rs.b	1			; Second descriptor byte (initialized to 2).
+Fs_ASize	rs.w	1		; Number of active file-list entries.
+Fs_AMagic	rs.l	1		; Custom-array marker: "MgIk".
+Fs_ACall	rs.l	1		; Callback address used to retrieve a file-list entry's text.
+
+Fs_LimSave	rs.w	4		; Saved mouse limits restored when the selector closes.
+
+Fs_Opened	rs.b	1		; Set when the selector screen is opened and displayed.
+Fs_Blocked	rs.b	1		; Blocked-state flag; its behavior is not established by this source.
+Fs_DirOn	rs.b	1		; Set while directory entries remain to be enumerated.
+Fs_DevFlag	rs.b	1		; Mode: 0 files, 1 devices, 2 assigns, 3 stored directories.
+Fs_Long		equ	__RS		; Total size of the file selector state structure.
+
+Fs_ChannelN	equ	$AABBCCDD ; Identifier of the file-selector dialog channel.
+Fs_SliderN	equ	12		; Dialog zone ID for the file-list slider.
+Fs_ListN	equ	13		; Dialog zone ID for the file list.
+Fs_PathN	equ	14		; Dialog zone ID for the path field.
+Fs_FileN	equ	15		; Dialog zone ID for the file-name field.
+Fs_SliderS	equ	18		; Dialog zone ID for the stored-directory slider.
+
+FsV_Titre0	equ	0*4		; Byte offset of the first dialog title pointer.
+FsV_Titre1	equ	1*4		; Byte offset of the second dialog title pointer.
+FsV_Sort	equ	7*4		; Byte offset of the file-list sort option.
+FsV_Size	equ	8*4		; Byte offset of the file-size display option.
+FsV_PList	equ	10*4		; Byte offset of the current file-list position.
+FsV_Array	equ	11*4		; Byte offset of the custom file-list array descriptor pointer.
+FsV_Tx		equ	12*4		; Byte offset of the maximum file-name text length.
+FsV_Ty		equ	13*4		; Byte offset of the list page-step size.
+FsV_Path	equ	15*4		; Byte offset of the path-field buffer pointer.
+FsV_File	equ	14*4		; Byte offset of the file-name-field buffer pointer.
+FsV_Store	equ	16*4		; Byte offset of the stored-directories option.
+FsV_PosFirst	equ	25*4		; Byte offset of the first visible file's list position.
+FsV_AffFlag	equ	26*4		; Byte offset of the list-refresh notification flag.
+FsV_Max		equ	27		; Number of dialog variables allocated.
+Fs_MaxStore	equ	10		; Maximum number of stored directories.
+
+;		Macros pour librairie \ Library macros
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Lib_Ini		MACRO			; Define the library-number initializer macro.
+Lib_Count	set	\1		; Initialize the counter from the supplied starting number.
+		ENDM				; End the Lib_Ini macro definition.
+Lib_Def		MACRO			; Define a macro for the next numbered library entry.
+L\<Lib_Count>:				; Emit its label using the current library counter.
+Lib_Count	set	Lib_Count+1	; Advance the counter for the following entry.
+		ENDM				; End the Lib_Def macro definition.
+Lib_Par		MACRO			; Define a numbered library parameter-entry macro.
+		IFNE	Debug		; Include the entry number only in debug builds.
+		dc.b	"**"		; Emit the debug metadata marker.
+		dc.w	Lib_Count	; Record the current library entry number.
+		ENDC			; End the debug-only metadata.
+		dc.b	"GetP"		; Emit the GetP entry-format marker.
+L\<Lib_Count>:				; Define this entry's numbered label.
+Lib_Count	set	Lib_Count+1	; Advance the counter for the next entry.
+		ENDM				; End the Lib_Par macro definition.
+Lib_Int		MACRO			; Define a macro for a numbered internal library entry.
+L\<Lib_Count>:				; Emit its generated label at the current library number.
+Lib_Count	set	Lib_Count+1	; Advance the counter for the following entry.
+		ENDM				; End the Lib_Int macro definition.
+Lib_End		MACRO			; Define a macro for the library end entry.
+L\<Lib_Count>				; Emit the terminal label for the current library number.
+Lib_Count	set	Lib_Count+1	; Advance the counter past the terminal entry.
+		ENDM				; End the Lib_End macro definition.
+Lib_Empty	MACRO			; Define a macro for an unused library-table slot.
+L\<Lib_Count>				; Emit its label without adding an implementation body.
+Lib_Count	set	Lib_Count+1	; Reserve this number and advance to the next slot.
+		ENDM				; End the Lib_Empty macro definition.
+Lib_Cmp		MACRO			; Place an empty slot at a named library index.
+		IFNE	Lib_Count>L_\1	; Reject the layout if numbering has passed the target.
+		Fail			; Stop assembly for an out-of-order library entry.
+		ENDC			; End the target-index check.
+		Lib_Pos	L_\1		; Fill any gaps up to the target index.
+		Lib_Empty		; Emit the target slot and advance the counter.
+		ENDM				; End the Lib_Cmp macro definition.
+Lib_Pos		MACRO			; Pad library numbering up to the requested counter value.
+		IFNE	\1>Lib_Count	; Do nothing when the counter is already at or beyond the target.
+		REPT	\1-Lib_Count	; Repeat once for each missing library number.
+		Lib_Empty		; Emit an empty slot and increment Lib_Count.
+		ENDR			; End the repeated padding.
+		ENDC			; End the target-ahead check.
+		ENDM				; End the Lib_Pos macro definition.
+Lib_Ext		MACRO			; Define a macro for an extension-related library entry.
+L\<Lib_Count>:				; Emit its generated label at the current library number.
+Lib_Count	set	Lib_Count+1	; Advance the counter for the following entry.
+		ENDM				; End the Lib_Ext macro definition.
+
+
+
+MCInit		MACRO			; Initialize the counters used to build the function-offset table.
+LC		set	0		; Start at generated library label L0.
+LC0		set	0		; Initialize the previous-label index.
+		ENDM				; End the MCInit macro definition.
+MC		MACRO			; Emit one relative offset between consecutive library labels.
+LC0		set	LC		; Save the current label index as the previous one.
+LC		set	LC+1		; Advance to the next generated label.
+		dc.w	(L\<LC>-L\<LC0>)/2	; Store the label distance in 16-bit words.
+		ENDM				; End the MC macro definition.
+
+;		Zone de donn�es propre a chaque librairie... \ Per-library data zone; LB_* offsets are relative to its descriptor base.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+LB_MemAd	equ	-4		; Base address of the loaded library allocation.
+LB_MemSize	equ	-8		; Size of the loaded library allocation.
+LB_NRout	equ	-10		; Number of callable routines in the library.
+LB_Free		equ	-11		; Free-state byte; its use is not established by the inspected code.
+LB_Flags	equ	-12		; Bit field containing the LBF_* library state flags.
+LB_Title	equ	-16		; Pointer to the library title string.
+LB_Command	equ	-20		; Pointer to the library command table.
+LB_Verif	equ	-24		; Pointer to the library's verification token table.
+LB_LibSizes	equ	-28		; Pointer to the table of routine sizes.
+LB_DFloatSwap	equ	-30		; Start index for the library's float/double routine swap range.
+LB_FFloatSwap	equ	-32		; End index for the library's float/double routine swap range.
+LB_Append	equ	-36		; Append-related field; its use is not established by the inspected code.
+LB_Size		equ	36		; Size of the per-library data zone.
+LBF_Verif	equ	0		; Verification-table mode flag.
+LBF_DFloat	equ	1		; Double-precision routine mode flag.
+LBF_20		equ	2		; Library format is AMOSPro 2.0 (AP20).
+LBF_Called	equ	3		; Library has been called.
+LBF_AlwaysInit	equ	4		; Initialize the library even if it was not called.
+;		Macros pour branchements internes aux librairies \ Macros for calls between library routines
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+JJsrIns		MACRO			; Define a call macro with routine and library indices.
+		IFEQ	NARG=2		; Fail unless exactly two macro arguments were supplied.
+		FAIL			; Stop assembly for an incorrect argument count.
+		ENDC			; End the argument-count check.
+		move.l	AdTokens+\2*4(a5),a0	; Load the library descriptor selected by argument \2.
+		move.l	-LB_Size-4-\1*4(a0),a0	; Resolve routine \1 through that library's jump table.
+		jsr	4(a0)		; Call the entry at offset four from the resolved address.
+		ENDM				; End the JJsrIns macro definition.
+JJsr		MACRO			; Define a call macro for the default library.
+		IFEQ	NARG=1		; Fail unless exactly one routine index was supplied.
+		FAIL			; Stop assembly for an incorrect argument count.
+		ENDC			; End the argument-count check.
+		move.l	AdTokens(a5),a0	; Load the default library descriptor (slot zero).
+		move.l	-LB_Size-4-\1*4(a0),a0	; Resolve routine \1 through its jump table.
+		jsr	(a0)		; Call the resolved routine entry.
+		ENDM				; End the JJsr macro definition.
+JJmp		MACRO			; Define a jump macro for the default library.
+		IFEQ	NARG=1		; Fail unless exactly one routine index was supplied.
+		FAIL			; Stop assembly for an incorrect argument count.
+		ENDC			; End the argument-count check.
+		move.l	AdTokens(a5),a0	; Load the default library descriptor (slot zero).
+		move.l	-LB_Size-4-\1*4(a0),a0	; Resolve routine \1 through its jump table.
+		jmp	(a0)		; Transfer control to the routine without saving a return address.
+		ENDM				; End the JJmp macro definition.
+JJsrR		MACRO			; Define a default-library call using a caller-specified register.
+		IFEQ	NARG=2		; Fail unless a routine index and address register were supplied.
+		FAIL			; Stop assembly for an incorrect argument count.
+		ENDC			; End the argument-count check.
+		move.l	AdTokens(a5),\2	; Load the default library descriptor into register \2.
+		move.l	-LB_Size-4-\1*4(\2),\2	; Resolve routine \1 and replace \2 with its address.
+		jsr	(\2)		; Call the resolved routine through register \2.
+		ENDM				; End the JJsrR macro definition.
+JJsrP		MACRO			; Define a default-library call that preserves its address register.
+		IFEQ	NARG=2		; Fail unless a routine index and address register were supplied.
+		FAIL			; Stop assembly for an incorrect argument count.
+		ENDC			; End the argument-count check.
+		move.l	\2,-(sp)	; Save register \2 before using it for address lookup.
+		move.l	AdTokens(a5),\2	; Load the default library descriptor into register \2.
+		move.l	-LB_Size-4-\1*4(\2),\2	; Resolve routine \1 and replace \2 with its address.
+		jsr	(\2)		; Call the resolved routine through register \2.
+		move.l	(sp)+,\2	; Restore register \2 after the call returns.
+		ENDM				; End the JJsrP macro definition.
+JJmpR		MACRO			; Define a default-library jump using a caller-specified register.
+		IFEQ	NARG=2		; Fail unless a routine index and address register were supplied.
+		FAIL			; Stop assembly for an incorrect argument count.
+		ENDC			; End the argument-count check.
+		move.l	AdTokens(a5),\2	; Load the default library descriptor into register \2.
+		move.l	-LB_Size-4-\1*4(\2),\2	; Resolve routine \1 and replace \2 with its address.
+		jmp	(\2)		; Transfer control to the routine without saving a return address.
+		ENDM				; End the JJmpR macro definition.
+JLea		MACRO			; Define a default-library routine-address lookup.
+		IFEQ	NARG=2		; Fail unless a routine index and destination register were supplied.
+		FAIL			; Stop assembly for an incorrect argument count.
+		ENDC			; End the argument-count check.
+		move.l	AdTokens(a5),\2	; Load the default library descriptor into register \2.
+		move.l	-LB_Size-4-\1*4(\2),\2	; Resolve routine \1; leave its entry address in \2.
+		ENDM				; End the JLea macro definition.
+
+; 		For internal branch from AMOSPro to library (where A4= AdTokens)
+;		Or Library to internal AMOSPro: changed to BSR under compiled!
+;		Ijsr/Ijmp resolve entries relative to the AdTokens table in A4.
+;		In compiled code, library-to-AMOSPro calls use BSR instead.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Ijsr		MACRO			; Define an indirect call through the internal library table.
+		IFEQ	NARG=1		; Fail unless exactly one routine index was supplied.
+		FAIL			; Stop assembly for an incorrect argument count.
+		ENDC			; End the argument-count check.
+		IFD	Lib_Includes	; Reject use when Lib_Includes is defined.
+		FAIL			; Stop assembly in this build context.
+		ENDC			; End the build-context check.
+		move.l	-LB_Size-4-\1*4(a4),a0	; Load routine \1 from the table based at A4.
+		jsr	(a0)		; Call the routine and return to the next instruction.
+		ENDM				; End the Ijsr macro definition.
+Ijmp		MACRO			; Define an indirect jump through the internal library table.
+		IFEQ	NARG=1		; Fail unless exactly one routine index was supplied.
+		FAIL			; Stop assembly for an incorrect argument count.
+		ENDC			; End the argument-count check.
+		IFD	Lib_Includes	; Reject use when Lib_Includes is defined.
+		FAIL			; Stop assembly in this build context.
+		ENDC			; End the build-context check.
+		move.l	-LB_Size-4-\1*4(a4),a0	; Load routine \1 from the table based at A4.
+		jmp	(a0)		; Transfer control without saving a return address.
+		ENDM				; End the Ijmp macro definition.
+IjsrR		MACRO			; Define an indirect internal call using a caller-specified register.
+		IFEQ	NARG=2		; Fail unless a routine index and address register were supplied.
+		FAIL			; Stop assembly for an incorrect argument count.
+		ENDC			; End the argument-count check.
+		IFD	Lib_Includes	; Reject use when Lib_Includes is defined.
+		FAIL			; Stop assembly in this build context.
+		ENDC			; End the build-context check.
+		move.l	-LB_Size-4-\1*4(a4),\2	; Load routine \1 from the table based at A4.
+		jsr	(\2)		; Call through register \2 and return to the next instruction.
+		ENDM				; End the IjsrR macro definition.
+IjmpR		MACRO			; Define an indirect internal jump using a caller-specified register.
+		IFEQ	NARG=2		; Fail unless a routine index and address register were supplied.
+		FAIL			; Stop assembly for an incorrect argument count.
+		ENDC			; End the argument-count check.
+		IFD	Lib_Includes	; Reject use when Lib_Includes is defined.
+		FAIL			; Stop assembly in this build context.
+		ENDC			; End the build-context check.
+		move.l	-LB_Size-4-\1*4(a4),\2	; Load routine \1 from the table based at A4.
+		jmp	(\2)		; Transfer control without saving a return address.
+		ENDM				; End the IjmpR macro definition.
+
+Pair		MACRO			; Round the value in \1 up to an even (word-aligned) address.
+		addq.l	#1,\1		; Advance by one so an odd address reaches the next even address.
+		and.w	#$FFFE,\1	; Clear the low bit; an already-even address remains unchanged.
+		ENDM				; End the Pair macro definition.
+IDia_Errors	equ	120-1
+
+;		Taille des boucles / Loop-record sizes in bytes
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+TForNxt	equ 	24		24 octets pour une FOR/NEXT ; FOR/NEXT record size.
+TRptUnt	equ 	10		; REPEAT/UNTIL record size.
+TWhlWnd	equ 	10		; WHILE/WEND record size.
+TDoLoop	equ 	10		; DO/LOOP record size.
+
+;		Token-table handler markers and parameter flags
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+L_Nul		equ	1			; Marker for an empty/null token handler.
+L_NoFlag	equ	%1000000000000000	; Suppress generation of a token flag (bit 15).
+L_Entier	equ	%0000000000000000	; Integer parameter type; zero is the default.
+L_FFloat	equ	%0001000000000000	; Parameter flag: requires a floating-point value (bit 12).
+L_FAngle	equ	%0010000000000000	; Parameter flag: angle value represented as a float in radians.
+L_FMath		equ	%0011000000000000	; Math-parameter flag: combines the float and angle bits.
+L_VRes		equ	%0100000000000000	; Parameter flag: reserved variable (bit 14).

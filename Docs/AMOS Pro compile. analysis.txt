@@ -1,0 +1,521 @@
+Full build analysis base configuration
+
+	Computer (Virtual): Amiga 500 
+	Kickstart: 2.04
+	Workbench: 2.1
+	Chip RAM: 512 KB
+	Slow RAM: 1 MB
+
+	AMOS Professional and compiler 2.0 installed
+
+	Base configuration setup described in this video: https://youtu.be/YNZ3eqVNU9M 
+
+Base files from this GitHub repository
+
+	https://github.com/AOZ-Studio/AMOS-Professional-Official
+
+	zip-file download used
+	Root (the folder with "+AMOS_Includes.s" etc in it) mapped to DH1: in emulator
+
+	This GitHub snapshot originates from https://github.com/marc365/AMOS-Professional-365.
+	
+	The snapshot seems to have originated from development around 1993.
+
+	There is a reference to http://www.amiworld.it/news/amos_upgrade_eng.html but this
+        seems to have dead ended. There are other projects but most focus on specific
+	fixes and/or expansions to the Amiga version. Take a look at for example 
+	https://github.com/khval/AmosKittens. There is a mention of a Amiga AGA upgrade
+        but this seems to have disappeared.
+
+	All files moved under the MIT license (see files for detailed text).
+
+Top level folder structure: 
+
+	Root		  Top level src and build scrips
+	
+	AMOS		  Runtime files
+	AMOSPro Sources   See next section
+	bin		  Binary files (needs further investigation)
+	c 		  Custom build tools and HiSoft compilers
+	compiler	  Compiler src and build scripts
+	extensions        Extensions src and build scripts
+	Includes	  Include files mainly for Amiga OS libs used
+
+The "AMOSPro Sources" directory:
+
+	See separate analysis. 
+
+	It is not needed to build AMOS Pro and can be ignored.
+
+Compilers (included in repository in "c" directory under root folder)
+	
+	genam 	GenAm Macro Assembler Copyright @ HiSoft 1985-92
+		Version 3.02
+	genim2 	GenAm Macro Assembler Copyright @ HiSoft 1985,8
+		Version 2.14
+
+In house tools used in build in "c" directory under root folder (Compiled AMOS Basic code)
+
+	Check_CLib       Check validity of compiler/+CLib.s
+	Get_Chunk        Extract chunk from .o needed for .config
+	Library_Digest   Analyze src and reprt size and labels
+	Make_Labels      Create a table of labels for AMOSPro 2.0
+	Make_Toktable    Create token table as a intermediary test
+
+Active ASSIGN mappings
+
+		Volumes:
+			Ram Disk [Mounted]
+			AMOS-Professional-Official-mas [Mounted]
+			AMOS Pro [Mounted]
+			Workbench2.1 [Mounted]
+
+		Directories:
+			KEYMAPS   Workbench2.1:Devs/Keymaps  
+			PRINTERS  Workbench2.1:Devs/Printers
+			REXX      Workbench2.1:S
+			CLIPS     Ram Disk:Clipboards
+			T         Ram Disk:T
+			ENV       Ram Disk:ENV
+			ENVARC    Workbench2.1:Prefs/Env-Archive
+			SYS       Workbench2.1:
+			C         Workbench2.1:C
+			S         Workbench2.1:S
+			LIBS      Workbench2.1:Libs
+			DEVS      Workbench2.1:Devs
+			FONTS     Workbench2.1:Fonts
+			L         Workbench2.1:L
+		
+		Directories added when AMOS Pro is started:
+			AMOSPro_System AMOS Pro:AMOS_Pro
+			AMOSPro_Extras AMOS Pro:AMOS_Pro/Extras
+			AMOSPro_Compiler AMOS Pro:AMOS_Pro/Compiler
+			AMOSPro_Examples AMOS Pro:AMOS_Pro/Examples
+			AMOSPro_Tutorial AMOS Pro:AMOS_Pro/Tutorial
+			AMOSPro_Productivity2 AMOS Pro:AMOS_Pro/Productivity2
+			AMOSPro_Productivity1 AMOS Pro:AMOS_Pro/Productivity1
+			AMOSPro_Accessories AMOS Pro:AMOS_Pro/Accessories
+			
+		Devices:
+			PIPE
+			RAM
+			CON
+			RAW
+			SER
+			PAR
+			PRT
+			DF0
+			DF1
+			DH0
+			DH1
+
+
+
+Notes
+
+	1. First pass test was manual execution where any deletes where not performed.
+
+
+
+aall
+
+	echo "***Assembling RELEASE build"
+
+	execute alib	
+		Status: Executes without visible errors
+
+	execute aw
+		Status: Executes without visible errors
+	
+	execute apro
+		Status: Executes without visible errors
+	
+	execute adata
+		Status: Executes without visible errors
+	
+	execute aedit
+		Status: Executes without visible errors
+	
+	execute amon
+		Status: Executes without visible errors
+	
+	execute aext
+		Status: Executes without visible errors
+	
+	execute acomp
+		Status: Executes without visible errors
+	
+	delete >NIL: +LEqu.s    Not run for now
+
+	delete >NIL: +Toktab_Verif.Bin    Not run for now
+
+	echo "***Success RELEASE build"
+
+	echo "***Running Tests"
+
+	execute atools
+		Status: Executes without visible errors
+				
+	echo "***All Tests Successful"
+	
+	
+alib
+
+	echo "***Making Token Table +Toktab_Verif.Bin"
+	
+	# 
+	c/Make_Toktable
+	
+		Input: +Lib.s     
+			Content: Table of tokens and other logic    
+			...
+			* Instructions graphiques
+			dc.w L_InPlot2,L_Nul			//$00$01$09$00
+			dc.b "!plo","t"+$80,"I0,0",-2
+			...
+		Output: +Toktab_Verif.Bin
+			BINARY
+		Status: Executes without visible errors
+	
+	echo "***Making Label Files"
+	
+	# 
+	c/Make_Labels
+
+		Input: +ILib.s
+			Content: Library interfaces 	
+		Output: +LEqu.s  AMOSPro Internal Library functions
+                        +Internal_Jumps.s   AMOSPro Internal Jump list
+                        +ILib_Size.s   AMOSPro Internal Library Size
+			+ILib_Functions.s   AMOSPro Internal Library Definition   
+		Status: Executes without visible errors
+				Loading +ILib.s...
+				Number of labels: 500
+				Loading +Lib.s...
+				Number of labels: 1541
+
+	echo "***Assembling AMOSPro.Lib"
+
+	c/genam FROM +lib.s TO AMOS/APSystem/AMOSPro.Lib
+		Input: +lib.s
+			Content: AMOSPro library
+		Status: Executes without visible errors
+
+	delete >NIL: +ILib_Functions.s    Not run for now
+	delete >NIL: +ILib_Size.s   Not run for now
+	delete >NIL: +lib_size.s   Not run for now
+
+aw
+
+	echo "***Assembling AMOS.library"
+	
+	c/genim2 +W.s -oAMOS/APSystem/AMOS.library -C
+		Input: +W.s
+			Content: AMOS library
+		Status: Executes without visible errors
+	
+	echo "***Installing AMOS.Library to LIBS:"
+	
+	Copy AMOS/APSystem/AMOS.library LIBS:AMOS.library   
+		Status: Executes without visible errors
+
+apro
+
+	echo "***Assembling AMOSPro"
+
+	IF NOT EXISTS +internal_jumps.s     File "+Internal_Jumps.s" exists
+		execute alib
+	ENDIF
+
+	c/Genam FROM +B.s TO AMOS/AMOSPro
+		Input: +B.s
+                       Content: AMOSPro Version 2 general loader 
+		Status: Executes without visible errors
+
+	delete >NIL: +internal_jumps.s   Not run for now
+
+	List AMOS/AMOSPro      Shows directory file details of for file AMOSPro 
+
+adata
+
+	echo "***Assembling the Editor Configuration"
+
+	c/genim2 +Editor_Config.s -oRAM:Editor_Config.o
+		Input: +Editor_Config.s
+			Content: Definitions of messages AMOS
+		Status: Executes without visible errors
+
+	c/Get_Chunk RAM:Editor_Config.o AMOS/Tutorial/Extra_Configs/Editor_Config.Backup
+		Input: Editor_Config.o
+			Content: Compiles +Editor_Config.s  
+		Status: Executes without visible errors
+
+	echo "***Assembling the default Interpreter Configuration"
+
+	c/genim2 +Interpreter_Config.s -oRAM:Interpreter_Config.o
+		Input: +Interpreter_Config.s
+			Content: Interpreter configuration data 
+		Status: Executes without visible errors
+
+	c/Get_Chunk RAM:Interpreter_Config.o AMOS/Tutorial/Extra_Configs/Interpreter_Config.Backup
+		Input: Interpreter_Config.o
+			Content: Interpreter configuration data
+		Status: Executes without visible errors
+
+	echo "***Installing default configuration"
+
+	Copy AMOS/Tutorial/Extra_Configs/Editor_Config.Backup AMOS/APSystem/AMOSPro_Editor_Config    
+		Status: Executes without visible errors
+
+	Copy AMOS/Tutorial/Extra_Configs/Interpreter_Config.Backup AMOS/AMOSPro_Interpreter_Config    
+		Status: Executes without visible errors
+
+	echo "***Installing default configuration to s:"
+
+	Copy AMOS/Tutorial/Extra_Configs/Interpreter_Config.Backup s:AMOSPro_Interpreter_Config    
+		Status: Executes without visible errors
+
+aedit
+
+	echo "***Assembling AMOSPro_Editor"
+	
+	c/Genam FROM +Edit.s TO AMOS/APSystem/AMOSPro_Editor
+		Input: +Edit.s
+			Content: AMOS editor
+		Status: Executes without visible errors
+
+amon	
+
+	echo "***Assembling AMOSPro_Monitor"
+
+	c/genam FROM +Monitor.s TO AMOS/APSystem/AMOSPro_Monitor
+		Input: +Monitor.s
+			Content: AMOS Monitor
+		Status: Executes without visible errors
+
+aext
+
+	echo "***Assembling Extensions"
+
+	execute extensions/amusic    See below
+
+	execute extensions/acompact    See below
+
+	execute extensions/arequest    See below
+
+	execute extensions/aio    See below
+
+amusic
+
+	echo "***Assembling AMOSPro_Music.Lib"
+
+	c/Library_Digest extensions/+Music.s
+		Input: +Music.s
+			Content: Music extension source code for AMOSPro
+		Status: Executes without visible errors 
+
+	c/Genam FROM extensions/+Music.s TO AMOS/APSystem/AMOSPro_Music.Lib
+		Input: +Music.s
+			Content: Music extension source code for AMOSPro
+		Status: Executes without visible errors 
+	
+	delete >NIL: extensions/+Music_Labels.s    Not run for now
+	
+	delete >NIL: extensions/+Music_Size.s    Not run for now
+
+acompact
+	
+	
+	echo "***Assembling AMOSPro_Compact.Lib"
+
+	c/Library_Digest extensions/+Compact.s
+		Input: +Compact.s
+			Content: AMOSPro Picture compactor extension
+		Status: Executes without visible errors 
+
+	c/Genam FROM extensions/+Compact.s TO AMOS/APSystem/AMOSPro_Compact.Lib
+		Input: +Compact.s
+			Content: AMOSPro Picture compactor extension
+		Status: Executes without visible errors 
+	
+	delete >NIL: extensions/+Compact_Labels.s    Not run for now
+	
+	delete >NIL: extensions/+Compact_Size.s    Not run for now 
+
+arequest
+
+	echo "***Assembling AMOSPro_Request.Lib"
+	
+	c/Library_Digest extensions/+Request.s
+		Input: +Request.s
+			Content: AMOS Requester handler
+		Status: Executes without visible errors 
+
+	c/Genam FROM extensions/+Request.s TO AMOS/APSystem/AMOSPro_Request.Lib
+		Input: +Request.s 
+			Content: AMOS Requester handler
+		Status: Executes without visible errors 
+
+	delete >NIL: extensions/+Request_Labels.s    Not run for now
+	
+	delete >NIL: extensions/+Request_Size.s    Not run for now
+
+aio
+
+	echo "***Assembling AMOSPro_IOPorts.Lib"
+
+	c/Library_Digest extensions/+IO_Ports.s
+		Input: +IO_Ports.s
+			Content: Serial / Parallel / Printer extensions
+		Status: Executes without visible errors 
+
+	c/Genam FROM extensions/+IO_Ports.s TO AMOS/APSystem/AMOSPro_IOPorts.Lib
+		Input: +IO_Ports.s
+			Content: Serial / Parallel / Printer extensions
+		Status: Executes without visible errors 
+
+	delete >NIL: extensions/+IO_Ports_Labels.s    Not run for now
+
+	delete >NIL: extensions/+IO_Ports_Size.s    Not run for now
+
+acomp
+
+	echo "***Assembling compiler"
+	
+	execute compiler/acdata    See below
+
+	execute compiler/acomp    See below
+
+	execute compiler/aclib    See below
+
+	execute compiler/acompext    See below
+
+	execute compiler/aheader    See below
+		
+acdata
+
+	echo "***Assembling the Compiler Configuration"
+
+	c/Genim2 compiler/+Compiler_Config.s -oRAM:Compiler_Config.o
+		Input: +Compiler_Config.s
+			Content: AMOS compiler configuration 
+		Status: Executes without visible errors  
+
+	c/Get_Chunk RAM:Compiler_Config.o AMOS/Tutorial/Extra_Configs/Compiler_Config.Backup
+		Input: +Compiler_Config.s
+			Content: AMOS compiler configuration
+		Status: Executes without visible errors 
+
+	echo "***Installing compiler configuration"
+
+	Copy AMOS/Tutorial/Extra_Configs/Compiler_Config.Backup AMOS/AMOSPro_Compiler_Config   
+		Status: Executes without visible errors 
+
+	echo "***Installing compiler configuration to s:"
+
+	Copy AMOS/Tutorial/Extra_Configs/Compiler_Config.Backup s:AMOSPro_Compiler_Config    
+		Status: Executes without visible errors
+
+acomp
+
+	echo "***Assembling APCmp Command Line Compiler"
+
+	c/Genam FROM compiler/+APComp.s TO AMOS/APSystem/APCmp
+		Input: +APComp.s
+			Content: AMOSPro Compiler
+		Status: Executes without visible errors  
+
+	List AMOS/APSystem/APCmp    Not run for now
+
+aclib
+
+	echo "***Assembling Compiler.Lib"
+
+	c/Library_Digest compiler/+CLib.s
+		Input: +CLib.s
+			Content: AMOSPro Compiler internal library
+		Status: Executes without visible errors 
+
+	c/Check_CLib
+		Status: Executes without visible errors  
+
+	c/Genam FROM compiler/+CLib.s TO AMOS/APSystem/Compiler.Lib
+		Input: +CLib.s
+			Content: AMOSPro Compiler internal library
+		Status: Executes without visible errors  
+
+	delete >NIL: compiler/+CLib_Labels.s    Not run for now
+
+	delete >NIL: compiler/+CLib_Size.s    Not run for now
+
+acompext
+
+	echo "***Assembling AMOSPro_Compiler.Lib"
+
+	c/Library_Digest compiler/+Compext.s
+		Input: +Compext.s
+			Content: AMOS Compiler Extension for AMOSPro 2.0 and over
+		Status: Executes without visible errors 
+
+	c/Genam FROM compiler/+Compext.s TO AMOS/APSystem/AMOSPro_Compiler.Lib
+		Input: +Compext.s
+			Content: AMOS Compiler Extension for AMOSPro 2.0 and over
+		Status: Executes without visible errors 
+
+	delete >NIL: compiler/+Compext_Labels.s    Not run for now
+
+	delete >NIL: compiler/+Compext_Size.s    Not run for now
+
+aheader
+
+	echo "***Assembling Header Files"
+
+	c/Genam FROM compiler/+Header.s TO AMOS/APSystem/Header_CLI.Lib
+		Input: +Header.s
+			Content: Header (as in starting point) 
+		Status: Executes without visible errors 
+	
+	c/Genam FROM compiler/+Header_Backstart.s TO AMOS/APSystem/Header_Backstart.Lib
+		Input: +Header_Backstart.s
+			Content: Header backstart (as in starting point)
+		Status: Executes without visible errors 
+	
+atools
+
+	echo "***Re-Compiling Build Tools"
+
+	cd AMOS
+
+	APSystem/APCmp /c/Check_CLib.AMOS TYPE=0 WB NOERR NODEF
+		Status: Executes without visible errors
+
+	APSystem/APCmp /c/Get_Chunk.AMOS TYPE=0 WB NOERR NODEF
+		Status: Executes without visible errors
+
+	APSystem/APCmp /c/Library_Digest.AMOS TYPE=0 WB NOERR NODEF
+		Status: Executes without visible errors
+
+	APSystem/APCmp /c/Make_Labels.AMOS TYPE=0 WB NOERR NODEF
+		Status: Executes without visible errors
+
+	APSystem/APCmp /c/Make_Toktable.AMOS TYPE=0 WB NOERR NODEF
+		Status: Executes without visible errors
+
+	cd /
+
+	delete >NIL: c/Check_CLib.info    Not run for now   
+
+	delete >NIL: c/Get_Chunk.info    Not run for now
+
+	delete >NIL: c/Library_Digest.info    Not run for now
+
+	delete >NIL: c/Make_labels.info    Not run for now
+
+	delete >NIL: c/Make_Toktable.info    Not run for now
+
+
+
+
+
+
+	

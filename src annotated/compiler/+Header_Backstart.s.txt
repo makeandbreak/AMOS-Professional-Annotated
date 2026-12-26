@@ -1,0 +1,136 @@
+**********************************************************************
+*
+*  Published under the MIT Licence
+*
+*  Copyright (c) 1992 Europress Software
+*  Copyright (c) 2020 Francois Lionet
+*
+*  Permission is hereby granted, free of charge, to any person
+*  obtaining a copy of this software and associated documentation
+*  files (the "Software"), to deal in the Software without
+*  restriction, including without limitation the rights to use,
+*  copy, modify, merge, publish, distribute, sublicense, and/or
+*  sell copies of the Software, and to permit persons to whom the
+*  Software is furnished to do so, subject to the following
+*  conditions:
+*
+*  The above copyright notice and this permission notice shall be
+*  included in all copies or substantial portions of the Software.
+*
+*  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+*  EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+*  OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+*  NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+*  HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+*  WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+*  ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR
+*  THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+*
+**********************************************************************
+*
+*	HEADER BACKSTART Programme compile \ BACKSTART header for a compiled program.
+*
+*	Ne pas changer le fichier sans verifier que c'est multiple \ Do not change the file without verifying that its length remains a multiple
+*	de 8 \ of 8.
+*
+**********************************************************************
+*
+	dc.w	FinBack-DebBack		; Store the byte length from DebBack to FinBack.
+*
+DebBack	move.l	#0,d2		; Initialize the saved D2 parameter.
+	move.l	#0,d3		; Initialize the saved D3 parameter.
+; BackStart copies the launch parameters into the main program header.
+BackStart
+	lea	DebPrg(pc),a4			; Set A4 to the main program header.
+	move.l	a4,Header_DebPrg-DebPrg(a4)	; Store its address in the header pointer.
+; Recopie les parametres \ Copy the parameters into the main program header.
+	move.l	d2,ComD2-DebPrg(a4)		; Save D2 in the header.
+	move.l	d3,ComD3-DebPrg(a4)		; Save D3 in the header.
+; Recopie la ligne de commande \ Copy the command line.
+	cmp.w	#256,d0			; Check whether the command line exceeds 255 bytes.
+	bcs.s	.skip			; Keep lengths below 256 unchanged.
+	move.w	#255,d0			; Clamp the maximum length to 255 bytes.
+.skip	move.w	d0,ComLong-DebPrg(a4)		; Store the command-line length.
+	lea	ComLine-DebPrg(a4),a1		; Point A1 to the command-line buffer.
+	subq.w	#1,d0			; Convert the byte count to a DBRA count.
+	bmi.s	.loopX			; Skip copying when the command line is empty.
+.loop	move.b	(a0)+,(a1)+		; Copy one command-line byte.
+	dbra	d0,.loop			; Continue until all bytes are copied.
+.loopX
+; CLI ou WORKBENCH? \ CLI or Workbench launch?
+	move.l	$4.w,a6			; Load the Exec library base.
+	sub.l	a1,a1			; Pass a null name to FindTask for the current task.
+	jsr	FindTask(a6)			; Get the current task.
+	move.l	d0,a0			; Keep the task pointer in A0.
+	tst.l	$ac(a0)			; Test whether the task has a CLI context.
+	beq	DDebPrg			; Without a CLI context, continue at the Workbench path.
+
+; 	Ca vient du CLI: RUN BACK \ This path was launched from the CLI with RUN BACK.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+CliBack	bset	#FHead_Backed,ComD2+3-DebPrg(a4)	; Mark this as a RUN BACK launch.
+; Ouvre le DOS \ Open the DOS library.
+	moveq	#0,d0				; Request the default DOS library version.
+	lea	DosName(pc),a1			; Point A1 to the dos.library name.
+	jsr	OpenLib(a6)			; Open dos.library through Exec.
+	move.l	d0,a6				; Keep the DOS library base.
+	tst.l	d0				; Check whether the library opened.
+	beq.s	BackX				; Return if opening DOS failed.
+; Coupe les segments \ Split and relink the program segments.
+; Adjust the hunk headers so the DDebPrg segment can be passed to DOS CreateProc.
+	lea	DDebPrg-8(pc),a2			; Address the reserved header before DDebPrg.
+	move.l	a2,a1				; Keep its address for the header adjustment.
+	lea	DebBack-8(pc),a0			; Address the header before DebBack.
+	move.l	4(a0),4(a2)			; Copy the second header longword to the other header.
+	clr.l	4(a0)				; Clear the second longword in the original header.
+	sub.l	a0,a1				; Calculate the distance between the two headers.
+	move.l	(a0),d0				; Read the original header's first longword.
+	move.l	a1,(a0)				; Store the header displacement in that field.
+	sub.l	a1,d0				; Adjust the saved first-longword value.
+	move.l	d0,(a2)				; Store the adjusted value in the other header.
+; Adresse du debut du hunk \ Address of the start of the hunk.
+	addq.l	#4,a2				; Advance one longword into the segment header.
+	move.l	a2,d3				; Keep the segment-list address for CreateProc.
+	addq.l	#4,a2				; Advance to the DDebPrg code entry.
+	move.l	a2,Header_DebPrg-DebPrg(a4)	; Store the program entry address in its header.
+; Fait d�marrer le processus \ Start the process.
+	lsr.l	#2,d3				; Segments... \ Convert the segment address to a BPTR.
+	moveq	#0,d2				; Set the child process priority to zero.
+	lea	FoNom(pc),a0			; Point to the dummy process name.
+	move.l	a0,d1				; Faux nom... \ Pass the dummy process name.
+	move.l	#4096,d4			; Taille de pile... \ Set a 4096-byte stack size.
+	jsr	-138(a6)			; Create the child process with DOS CreateProc.
+; Ferme le DOS \ Close the DOS library.
+	move.l	a6,a1				; Pass the DOS library base to CloseLib.
+	move.l	$4.w,a6				; Restore the Exec library base.
+	jsr	CloseLib(a6)			; Close dos.library.
+; Fini! \ Done.
+BackX	moveq	#0,d0				; Return zero to the caller.
+	rts					; Return.
+;---------------------------------------------------------------------
+	dc.l	0				; Zero longword immediately before DDebPrg's segment header.
+	ds.l	2				; Reserve the two-longword header before DDebPrg.
+;---------------------------------------------------------------------
+DDebPrg	lea	ComLine(pc),a0		; Enter the child-process startup path.
+	move.w	ComLong(pc),d0		; Restore the saved command-line length.
+	lea	DebPrg(pc),a4		; Point A4 to the shared program header.
+	move.l	ComD2(pc),d2		; Restore the saved D2 startup parameter.
+	move.l	ComD3(pc),d3		; Restore the saved D3 startup parameter.
+	bsr.s	BackIn			; Run the shared compiled-program startup routine.
+	move.l	$4.w,a6			; Load the Exec library base.
+	jsr	Forbid(a6)		; Prevent task switches while releasing this process block.
+	lea	DDebPrg-4(pc),a1	; Point to the second longword of the segment header.
+	move.l	-(a1),d0		; Move to the block start and load its size.
+	jsr	FreeMem(a6)		; Free the block at A1 using the size in D0.
+	moveq	#0,d0			; Return zero to the caller.
+	rts				; Return.
+;---------------------------------------------------------------------
+	Include	"+Header.s"		; Include the shared compiled-program startup code.
+;---------------------------------------------------------------------
+ComLong	dc.w	0			; Saved command-line length in bytes.
+ComLine	ds.b	256			; Buffer for the copied command line.
+ComD2	dc.l	0			; Saved D2 startup parameter.
+ComD3	dc.l	0			; Saved D3 startup parameter.
+FoNom	dc.b	"Backstart",0		; Null-terminated process name for CreateProc.
+	even				; Align the following data to an even address.
+;---------------------------------------------------------------------
+FinBack	dc.w	0			; End label for the size calculation; store a zero word.

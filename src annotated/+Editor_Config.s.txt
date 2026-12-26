@@ -1,0 +1,1344 @@
+
+	OPT	D-
+	Include	"+Equ.s"
+; _____________________________________________________________________________
+;
+;						DEFINITION DES MESSAGES AMOS
+; _____________________________________________________________________________
+;
+;  Published under the MIT Licence
+;
+;  Copyright (c) 1992 Europress Software
+;  Copyright (c) 2020 Francois Lionet
+;
+;  Permission is hereby granted, free of charge, to any person
+;  obtaining a copy of this software and associated documentation
+;  files (the "Software"), to deal in the Software without
+;  restriction, including without limitation the rights to use,
+;  copy, modify, merge, publish, distribute, sublicense, and/or
+;  sell copies of the Software, and to permit persons to whom the
+;  Software is furnished to do so, subject to the following
+;  conditions:
+;
+;  The above copyright notice and this permission notice shall be
+;  included in all copies or substantial portions of the Software.
+;
+;  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+;  EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+;  OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+;  NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+;  HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+;  WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+;  ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR
+;  THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+;
+; ______________________________________________________________________________
+
+; EdT frames a text entry as a zero byte, a one-byte payload length and
+; the bytes supplied in its second argument. The first argument is not
+; emitted by this macro. The generated D/E labels measure each payload.
+EdT	Macro			; Define the text-entry macro
+	dc.b	0		; Emit the entry separator byte
+	dc.b	.\@E-.\@D	; Emit the payload length as one byte
+.\@D	dc.b	"\2"		; Emit the second argument as text
+.\@E				; Mark the end of the payload
+	EndM			; End the macro definition
+; EdD uses the same framing but expands its second argument as assembler
+; data, allowing entries containing control bytes as well as text.
+EdD	Macro			; Define the data-entry macro
+	dc.b	0		; Emit the entry separator byte
+	dc.b	.\@E-.\@D	; Emit the payload length as one byte
+.\@D	\2			; Emit the supplied data directive
+.\@E				; Mark the end of the payload
+	EndM			; End the macro definition
+
+Debut				; Mark the beginning of this configuration data
+
+
+; Config par default / Default configuration
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; The leading longword records the size of the fixed configuration region.
+; EdC_Load checks it against Ed_FConfig-Ed_DConfig before reading the region
+; into the live editor state. The offsets below are relative to .Ed_DConfig;
+; the region continues beyond this selected block.
+		dc.l	.Ed_FConfig-.Ed_DConfig	; Emit the fixed-region length
+.Ed_DConfig					; Mark the start of the fixed region
+; Screen definition
+.Ed_Sx		dc.w	640		; 0: default editor screen width
+.Ed_Sy		dc.w	256		; 2 >>> Change par install / Changed by installer; screen height
+.Ed_Wx		dc.w	129		; 4: default screen X position
+.Ed_Wy		dc.w	50		; 6: default screen Y position
+.Ed_VScrol	dc.w	300		; 8: vertical screen-movement step
+.Ed_Inter	dc.b	0		; 10: non-interlaced editor screen
+		dc.b	0		; 11: unused byte in this layout
+; Colour back
+.Ed_ColB	dc.w	$000		; 12: editor background colour value
+; Length UNDO
+.Ed_LUndo	dc.l	4096		; 14 >>> Change par install / Changed by installer; undo-length setting
+.Ed_NUndo	dc.l	1000		; 18 >>> Change par install / Changed by installer; undo-record capacity
+; Untok case
+.DtkMaj1	dc.b	2		; 22: detokenized keywords use initial capitals
+.DtkMaj2	dc.b	1		; 23: detokenized variable names use uppercase
+; Flags
+.Ed_SvBak	dc.b	-1		; 24: enable .BAK creation on the relevant save path
+.EdM_Keys	dc.b	-1		; 25: show function-key shortcuts in editor menus
+.Esc_KMemMax	dc.w	20		; 26: direct-mode history limit
+; Editor palette
+.Ed_Palette	dc.w	$000,$06f,$077,$eee,$f00,$0dd,$0aa,$FF3	; 28: eight palette words
+; Escape mode position
+		dc.w	200		; 44: initial Escape-mode Y1 position
+		dc.w	256		; 46: initial Escape-mode Y2 position
+		ds.l	7		; 48 Securite / Safety; reserve seven longwords
+; Flags
+.Ed_AutoSave	dc.l	0		; 76: zero disables the autosave VBL interval
+.Ed_AutoSaveMn	dc.l	0		; 80: autosave interval in minutes
+.Ed_SchMode	dc.w 	0		; 84: initial search-option flags
+.Ed_Tabs	dc.w	3		; 86: indentation width in spaces
+.Esc_Output	dc.b	1		; 88: initial Escape-mode OUT button state
+.Ed_QuitFlags	dc.b	1		; 89 Par default: confirm quit / Default: confirm quit
+.Ed_Insert	dc.b	-1		; 90: enable insert mode
+.Ed_Sounds	dc.b	0		; 91: disable editor sounds
+
+; Programmes autoload / Autoload programs
+; ~~~~~~~~~~~~~~~~~~~
+; 184 three-byte entries occupy 552 bytes starting at configuration offset 92.
+; Ed_FCall normally indexes them using a zero-based editor-function number;
+; the source's numbered comments are one-based, except that 0/5/10/15
+; within the user-menu group are offsets from its first entry, number 115.
+; Byte 0 is an assignment/flags byte: zero skips autoload, while bit 0 selects
+; the hidden-program path and bit 2 affects its lifetime or reload behavior.
+; Byte 1 indexes the program-name text block, and byte 2 indexes command text;
+; a zero byte 2 instead uses the current line from the cursor. The indices
+; are one-based and refer to the later Programmes AUTOLOAD text block.
+; Ed_FCall remaps hidden-program command indices 183 and above before
+; checking autoload. Remote-control mode bypasses autoload; macro recording
+; can reject it.
+; A zero triplet means no default assignment, not necessarily an unused key.
+.Ed_AutoLoad				; Begin the function-to-program assignment table
+		dc.b 	0,0,0		; 92	1 Curseur HAUT / Cursor up
+		dc.b 	0,0,0		; 2 Curseur BAS / Cursor down
+		dc.b 	0,0,0		; 3 Curseur GAUCHE / Cursor left
+		dc.b 	0,0,0		; 4 Curseur DROITE / Cursor right
+		dc.b 	0,0,0		; 5 Haut page / Top of page
+		dc.b 	0,0,0		; 6 Bas page / Bottom of page
+		dc.b 	0,0,0		; 7 Mot gauche / Previous word
+		dc.b 	0,0,0		; 8 Mot droite / Next word
+		dc.b 	0,0,0		; 9 Page UP
+		dc.b 	0,0,0		; 10 Page down
+		dc.b 	0,0,0		; 11 Debut ligne / Start of line
+		dc.b 	0,0,0		; 12 Fin ligne / End of line
+		dc.b 	0,0,0		; 13 Etat Haut / Move top divider up
+		dc.b 	0,0,0		; 14 Etat Bas / Move top divider down
+		dc.b 	0,0,0		; 15 Bas Haut / Move bottom divider up
+		dc.b 	0,0,0		; 16 Bas Bas / Move bottom divider down
+		dc.b 	0,0,0		; 17 Haut texte / Top of text
+		dc.b 	0,0,0		; 18 Bas texte / Bottom of text
+		dc.b 	0,0,0		; 19 Return
+		dc.b 	0,0,0		; 20 Backspace
+		dc.b 	0,0,0		; 21 Delete
+		dc.b 	0,0,0		; 22 Efface ligne / Clear line
+		dc.b 	0,0,0		; 23 Delete ligne / Delete line
+		dc.b 	0,0,0		; 24 Tab
+		dc.b 	0,0,0		; 25 Del tab
+		dc.b 	0,0,0		; 26 Fix tab
+; HELP uses name index 1 and the current line as its command text.
+		dc.b 	1,1,0		; 27 Help
+		dc.b 	0,0,0		; 28 ESC
+		dc.b 	0,0,0		; 29 Insert ligne / Insert line
+		dc.b 	0,0,0		; 30 Delete-FIN ligne / Delete to end of line
+		dc.b 	0,0,0		; 31 Previous label
+		dc.b 	0,0,0		; 32 Next label
+		dc.b 	0,0,0		; 33 Load
+		dc.b 	0,0,0		; 34 Save As
+		dc.b 	0,0,0		; 35 Save
+		dc.b 	0,0,0		; 36 Delete Mot / Delete word
+		dc.b 	0,0,0		; 37 Backspace Mot / Backspace word
+		dc.b 	0,0,0		; 38 Hide Current Window
+		dc.b 	0,0,0		; 39 Set Marks
+; Entries 40..48 continue the mark-setting group with no default assignment.
+		dc.b 	0,0,0
+		dc.b 	0,0,0
+		dc.b 	0,0,0
+		dc.b 	0,0,0
+		dc.b 	0,0,0
+		dc.b 	0,0,0
+		dc.b 	0,0,0
+		dc.b 	0,0,0
+		dc.b 	0,0,0
+		dc.b 	0,0,0		; 49 Goto Marks
+; Entries 50..58 continue the mark-navigation group without assignments.
+		dc.b 	0,0,0
+		dc.b 	0,0,0
+		dc.b 	0,0,0
+		dc.b 	0,0,0
+		dc.b 	0,0,0
+		dc.b 	0,0,0
+		dc.b 	0,0,0
+		dc.b 	0,0,0
+		dc.b 	0,0,0
+		dc.b 	0,0,0		; 59 Switch Bloc / Switch block
+		dc.b 	0,0,0		; 60 Forget Bloc / Forget block
+		dc.b 	0,0,0		; 61 Open + Load
+		dc.b 	0,0,0		; 62 Cut
+		dc.b 	0,0,0		; 63 Paste
+		dc.b 	0,0,0		; 64 Delete to SOL
+		dc.b 	0,0,0		; 65 Undo
+		dc.b 	0,0,0		; 66 Search
+		dc.b 	0,0,0		; 67 Search Next
+		dc.b 	0,0,0		; 68 Search Previous
+; JFonc entry 69 is EdZ_NewLine; this table's original label differs.
+		dc.b 	0,0,0		; 69 Set All block
+		dc.b 	0,0,0		; 70 Recall alert
+		dc.b 	0,0,0		; 71
+		dc.b 	0,0,0		; 72 Store bloc / Store block
+		dc.b 	0,0,0		; 73 Set Key Shortcut
+		dc.b 	0,0,0		; 74 Set Program Menu
+		dc.b 	0,0,0		; 75 Flip Insert Mode
+		dc.b 	0,0,0		; 76 Goto Line Number
+		dc.b 	0,0,0		; 77 Run
+		dc.b 	0,0,0		; 78 Test
+		dc.b 	0,0,0		; 79 Indent
+		dc.b 	0,0,0		; 80 New (Clear Project)
+		dc.b 	0,0,0		; 81 Close
+		dc.b 	0,0,0		; 82 Quit
+		dc.b 	0,0,0		; 83 Informations
+		dc.b 	0,0,0		; 84 Merge
+		dc.b 	0,0,0		; 85 Merge Ascii
+		dc.b 	0,0,0		; 86 Print Bloc / Print block
+		dc.b 	0,0,0		; 87 Open/Close Proc
+		dc.b 	0,0,0		; 88 Load Hidden Program
+		dc.b 	0,0,0		; 89 Open All
+		dc.b 	0,0,0		; 90 Close All
+		dc.b 	0,0,0		; 91 Previous Window
+		dc.b 	0,0,0		; 92 Next Window
+		dc.b 	0,0,0		; 93 Enlarge/Schrink Window
+		dc.b 	0,0,0		; 94 Redo
+		dc.b 	0,0,0		; 95 Split View
+		dc.b 	0,0,0		; 96 Link cursor
+		dc.b 	0,0,0		; 97 Save Block as Ascii
+		dc.b 	0,0,0		; 98 Save Block
+		dc.b 	0,0,0		; 99 Replace
+		dc.b 	0,0,0		; 100 Replace Next
+		dc.b 	0,0,0		; 101 Replace Previous
+		dc.b 	0,0,0		; 102 New All Hidden Programs
+		dc.b 	0,0,0		; 103 Open New
+		dc.b 	0,0,0		; 104 Show/Hide key shortcuts
+		dc.b 	0,0,0		; 105 Goto WB
+		dc.b 	0,0,0		; 106 Set New Macro
+		dc.b 	0,0,0		; 107 Clear One Macro
+		dc.b 	0,0,0		; 108 Clear All Macros
+; The labels for 109 and 110 are reversed relative to the JFonc handlers.
+		dc.b 	0,0,0		; 109 Save Macros
+		dc.b 	0,0,0		; 110 Load Macros
+		dc.b 	0,0,0		; 111 Run Hidden
+		dc.b 	0,0,0		; 112 Edit Hidden
+		dc.b 	0,0,0		; 113 New Hidden
+		dc.b 	0,0,0		; 114 Text Buffer
+; User-menu entries 115..134 use group offsets 0..19 in the original comments.
+; Nonzero flags here select hidden programs; the following values are indices
+; in the program-text block, not filenames or command strings themselves.
+		dc.b 	1,32,33		; 0   Edit Objects
+		dc.b 	1,34,35		;     Edit Icons
+		dc.b 	1,36,37		;     Edit Samples
+		dc.b 	1,38,39		;     Edit Resource
+		dc.b 	0,0,0		;     -------------
+		dc.b 	1,40,0		; 5   Disc Manager
+		dc.b 	1,41,0		;     Object Editor
+		dc.b 	1,42,0		;     Sample Maker
+		dc.b 	1,43,0		;     Resource Maker
+		dc.b 	0,0,0		;     -------------
+		dc.b 	1,44,0		; 10  Re-tokeniser
+		dc.b 	1,45,0		;     Compiler Shell
+		dc.b 	1,46,0		;     Compile
+		dc.b 	0,0,0		;     User Menu
+		dc.b 	0,0,0		;     User Menu
+		dc.b 	0,0,0		; 15  User Menu
+		dc.b 	0,0,0		;     User Menu
+		dc.b 	0,0,0		;     User Menu
+		dc.b 	0,0,0		;     User Menu
+		dc.b 	0,0,0		;     User Menu
+		dc.b 	0,0,0		; 135 Add User menu
+		dc.b 	0,0,0		; 136 Del User menu
+		dc.b 	0,0,0		; 137 Save Default config
+		dc.b 	0,0,0		; 138 Save as
+		dc.b 	0,0,0		; 139 Load default config
+		dc.b 	0,0,0		; 140 Load as
+		dc.b 	0,0,0		; 141
+		dc.b 	0,0,0		; 142
+		dc.b 	0,0,0		; 143
+		dc.b 	0,0,0		; 144
+		dc.b 	0,0,0		; 145
+		dc.b 	0,0,0		; 146
+		dc.b 	0,0,0		; 147
+		dc.b 	0,0,0		; 148
+		dc.b 	0,0,0		; 149
+		dc.b 	0,0,0		; 150
+		dc.b 	0,0,0		; 151
+; The following HELP assignments use program-name index 1 and topic indices.
+; JFonc 152..154 instead name remote-control handlers when autoload is bypassed.
+		dc.b 	1,1,2		; 152 Help Menu
+		dc.b 	1,1,3		; 153 Using Help
+		dc.b 	1,1,4		; 154 Editor
+		dc.b 	1,1,5		; 155 Direct mode
+		dc.b 	1,1,6		; 156 Syntax
+		dc.b 	1,1,7		; 157 Basics
+		dc.b 	1,1,8		; 158 Screen
+		dc.b 	1,1,9		; 159 Object
+		dc.b 	1,1,10		; 160 Audio
+		dc.b 	1,1,11		; 161 Interface
+		dc.b 	1,1,12		; 162 Input
+		dc.b 	1,1,13		; 163 AmigaDos
+		dc.b 	1,1,14		; 164 Debugging
+		dc.b 	1,1,15		; 165 Machine
+		dc.b 	1,1,16		; 166 Tables
+		dc.b 	1,1,17		; 167 News
+		dc.b 	1,1,2		; 168 Vide / Empty
+		dc.b 	1,1,2		; 169 Vide / Empty
+		dc.b 	0,0,0		; 170
+		dc.b 	0,0,0		; 171
+; Setup entries use the interpreter/editor configuration program names.
+		dc.b 	1,25,0		; 172 Interpreter Setup
+		dc.b 	1,26,27		; 173 Editor Setup
+		dc.b 	1,26,28		; 174 Editor Menus
+		dc.b 	1,26,29		; 175 Editor Dialogs
+		dc.b 	1,26,30		; 176 Editor Test-Time
+		dc.b 	1,26,31		; 177 Editor Run-Time
+		dc.b 	1,26,24		; 178 Editor Colour Palette
+		dc.b 	0,0,0		; 179 Previous programs
+		dc.b 	0,0,0		; 180 Next programs
+; JFonc identifies 181 as all text as block and 182 as remote-control
+; configuration-string replacement; these original labels differ.
+		dc.b 	0,0,0		; 181 Previous programs
+		dc.b 	0,0,0		; 182 All text as block
+		dc.b 	0,0,0		; 183
+		dc.b 	0,0,0		; 184
+
+; Touches de fonction / Function keys
+; ~~~~~~~~~~~~~~~~~~~
+; This default table contains 184 function groups. Each group below emits a
+; key descriptor, a modifier mask and a zero group delimiter. Ed_Ky2Fonc
+; also supports multiple key/mask pairs before a delimiter. A high-bit key
+; descriptor denotes a raw scancode; otherwise it is matched against ASCII.
+; Shf, Ctr, Alt and Ami are qualifier masks from +Equ.s; the matcher clears
+; input qualifier bit 2 and compares the remaining modifier groups.
+;
+; The 1,0 pair is the editor's default cleared-slot convention. Menu shortcut
+; formatting treats descriptors 0 and 1 as unavailable, but Ed_Ky2Fonc can
+; still compare descriptor 1 as an ASCII byte: it is not a special skip code.
+; Ed_Ky2Fonc returns a zero-based function index; Ed_Fonc2Ky takes a one-based
+; group number. Neither scan validates the fixed table's bounds. The table
+; ends with $FF and an additional zero byte before the next longword.
+; Original numbered comments are one-based except the user-menu 0/5/10/15
+; comments, which are offsets from function 115.
+; Groups 1..38 cover cursor movement, editing and common editor commands.
+.Ed_KFonc:	dc.b 	$80+$4C,$00,0		; 1 Curseur HAUT / Cursor up
+		dc.b 	$80+$4D,$00,0		; 2 Curseur BAS / Cursor down
+		dc.b 	$80+$4F,$00,0		; 3 Curseur GAUCHE / Cursor left
+		dc.b 	$80+$4E,$00,0		; 4 Curseur DROITE / Cursor right
+		dc.b 	$80+$4C,Shf,0		; 5 Haut page / Top of page
+		dc.b 	$80+$4D,Shf,0		; 6 Bas page / Bottom of page
+		dc.b 	$80+$4F,Shf,0		; 7 Mot gauche / Previous word
+		dc.b 	$80+$4E,Shf,0		; 8 Mot droite / Next word
+		dc.b 	$80+$4C,Ctr,0		; 9 Page UP
+		dc.b 	$80+$4D,Ctr,0		; 10 Page down
+		dc.b 	$80+$4F,Ctr,0		; 11 Debut ligne / Start of line
+		dc.b 	$80+$4E,Ctr,0		; 12 Fin ligne / End of line
+		dc.b 	$80+$3e,Ami+Shf,0	; 13 Etat Haut / Move top divider up
+		dc.b 	$80+$1e,Shf+Ami,0	; 14 Etat Bas / Move top divider down
+		dc.b 	$80+$3e,Ami,0		; 15 Bas Haut / Move bottom divider up
+		dc.b 	$80+$1e,Ami,0		; 16 Bas Bas / Move bottom divider down
+		dc.b 	$80+$4C,Ctr+Shf,0	; 17 Haut texte / Top of text
+		dc.b 	$80+$4D,Ctr+Shf,0	; 18 Bas texte / Bottom of text
+		dc.b 	13,$00,0		; 19 Return
+		dc.b 	$80+$41,0,0		; 20 Backspace
+		dc.b 	$80+$46,0,0		; 21 Delete
+		dc.b 	"Q",Ctr,0		; 22 Efface ligne / Clear line
+		dc.b 	"Y",Ctr,0		; 23 Delete ligne / Delete line
+		dc.b 	$80+$42,0,0		; 24 Tab
+		dc.b 	$80+$42,Shf,0		; 25 Del tab
+		dc.b 	$80+$42,Ctr,0		; 26 Fix tab
+		dc.b 	$80+$5F,0,0		; 27 Help
+		dc.b 	$80+$45,0,0		; 28 ESC
+		dc.b 	$80+$59,0,0		; 29 Insert ligne / Insert line
+		dc.b 	$80+$46,Ctr,0		; 30 Delete-FIN ligne / Delete to end of line
+		dc.b 	$80+$4C,Alt,0		; 31 Previous label
+		dc.b 	$80+$4D,Alt,0		; 32 Next label
+		dc.b 	"L",Ami,0		; 33 Load
+		dc.b 	"S",Ami+Shf,0		; 34 Save As
+		dc.b 	"S",Ami,0		; 35 Save
+		dc.b 	$80+$46,Shf,0		; 36 Delete Mot / Delete word forward
+		dc.b 	$80+$41,Shf,0		; 37 Backspace Mot / Delete word backward
+		dc.b 	"H",Ami,0		; 38 Hide Current Window
+; Groups 39..48 set marks 0..9; groups 49..58 go to those marks.
+		dc.b 	1,0,0			; 39 Set Marks [default cleared pair]
+		dc.b 	1,0,0		; 40 Set mark 1 [default cleared pair]
+		dc.b 	1,0,0		; 41 Set mark 2 [default cleared pair]
+		dc.b 	1,0,0		; 42 Set mark 3 [default cleared pair]
+		dc.b 	$80+$2d,Ctr+Shf,0		; 43 Set mark 4
+		dc.b 	$80+$2e,Ctr+Shf,0		; 44 Set mark 5
+		dc.b 	$80+$2f,Ctr+Shf,0		; 45 Set mark 6
+		dc.b 	$80+$3d,Ctr+Shf,0		; 46 Set mark 7
+		dc.b 	$80+$3e,Ctr+Shf,0		; 47 Set mark 8
+		dc.b 	$80+$3f,Ctr+Shf,0		; 48 Set mark 9
+		dc.b 	$80+$0f,Ctr,0		; 49 Goto Marks
+		dc.b 	$80+$1d,Ctr,0		; 50 Go to mark 1
+		dc.b 	$80+$1e,Ctr,0		; 51 Go to mark 2
+		dc.b 	$80+$1f,Ctr,0		; 52 Go to mark 3
+		dc.b 	$80+$2d,Ctr,0		; 53 Go to mark 4
+		dc.b 	$80+$2e,Ctr,0		; 54 Go to mark 5
+		dc.b 	$80+$2f,Ctr,0		; 55 Go to mark 6
+		dc.b 	$80+$3d,Ctr,0		; 56 Go to mark 7
+		dc.b 	$80+$3e,Ctr,0		; 57 Go to mark 8
+		dc.b 	$80+$3f,Ctr,0		; 58 Go to mark 9
+; Groups 59..114 cover block, search, program, macro and window commands.
+; JFonc maps 69 to a remote-control handler rather than "Set All block", and
+; maps 109/110 to load/save macros in the reverse order of the labels here.
+		dc.b 	"B",Ctr,0		; 59 Switch Bloc / Toggle block
+		dc.b 	"F",Ctr,0		; 60 Forget Bloc / Forget block
+		dc.b 	"L",Ami+Shf,0		; 61 Open + Load
+		dc.b 	"C",Ctr,0		; 62 Cut
+		dc.b 	"P",Ctr,0		; 63 Paste
+		dc.b 	$80+$41,Ctr,0		; 64 Delete to SOL
+		dc.b 	"U",Ctr,0		; 65 Undo
+		dc.b 	"F",Ami,0		; 66 Search
+		dc.b 	"N",Ami,0		; 67 Search Next
+		dc.b 	"B",Ami,0		; 68 Search Previous
+		dc.b 	1,0,0			; 69 Set All block [default cleared pair]
+		dc.b 	"K",Ctr,0		; 70 Recall alert
+		dc.b 	1,0,0			; 71 [default cleared pair]
+		dc.b 	"S",Ctr,0		; 72 Store bloc / Store block
+		dc.b 	1,0,0			; 73 Set Key Shortcut [default cleared pair]
+		dc.b 	1,0,0			; 74 Set Program Menu [default cleared pair]
+		dc.b 	$80+$57,0,0		; 75 Flip Insert Mode
+		dc.b 	"G",Ami,0		; 76 Goto Line Number
+		dc.b 	$80+$50,0,0		; 77 Run
+		dc.b 	$80+$51,0,0		; 78 Test
+		dc.b 	$80+$52,0,0		; 79 Indent
+		dc.b 	"Q",Ami,0		; 80 New
+		dc.b 	"Q",Ami+Shf,0		; 81 Close
+		dc.b 	1,0,0  			; 82 Quit [default cleared pair]
+		dc.b 	"I",Ami,0		; 83 Informations / Information
+		dc.b 	"M",Ami,0		; 84 Merge
+		dc.b 	"M",Ami+Shf,0		; 85 Merge Ascii
+		dc.b 	"P",Ctr+Shf,0		; 86 Print Bloc / Print block
+		dc.b 	$80+$58,0,0		; 87 Open/Close Proc
+		dc.b 	1,0,0			; 88 Load Hidden Program [default cleared pair]
+		dc.b 	"O",Ami+Shf,0		; 89 Open All
+		dc.b 	"C",Ami+Shf,0		; 90 Close All
+		dc.b 	$80+$55,0,0		; 91 Previous Window
+		dc.b 	$80+$56,0,0		; 92 Next Window
+		dc.b 	$80+$2e,Ami,0		; 93 Enlarge/Schrink Window
+		dc.b 	"U",Ctr+Shf,0		; 94 Redo
+		dc.b 	"V",Shf+Ami,0		; 95 Split View
+		dc.b 	"C",Ami,0		; 96 Link cursor
+		dc.b 	"A",Ctr+Shf,0		; 97 Save Block as Ascii
+		dc.b 	"S",Ctr+Shf,0		; 98 Save Block
+		dc.b 	"F",Ami+Shf,0		; 99 Replace
+		dc.b 	"N",Ami+Shf,0		; 100 Replace Next
+		dc.b 	"B",Ami+Shf,0		; 101 Replace Previous
+		dc.b 	1,0,0			; 102 New All Hidden Programs [default cleared pair]
+		dc.b 	"W",Shf+Ami,0		; 103 Open New
+		dc.b 	"K",Ami,0		; 104 Show/Hide key shortcuts
+		dc.b 	1,0,0			; 105 Goto WB [default cleared pair]
+		dc.b 	"M",Ctr,0		; 106 Set New Macro
+		dc.b 	1,0,0			; 107 Clear One Macro [default cleared pair]
+		dc.b 	1,0,0			; 108 Clear All Macros [default cleared pair]
+		dc.b 	1,0,0			; 109 Save Macros [default cleared pair]
+		dc.b 	1,0,0			; 110 Load Macros [default cleared pair]
+		dc.b 	1,0,0			; 111 Run Hidden [default cleared pair]
+		dc.b 	1,0,0			; 112 Edit Hidden [default cleared pair]
+		dc.b 	1,0,0			; 113 New Hidden [default cleared pair]
+		dc.b 	"T",Ami+Shf,0		; 114 Text Buffer
+; Groups 115..134 are user-menu slots 0..19, initially using cleared pairs.
+		dc.b 	1,0,0			; 0   User Menu [function 115] [default cleared pair]
+		dc.b 	1,0,0			    ; User Menu [function 116] [default cleared pair]
+		dc.b 	1,0,0			    ; User Menu [function 117] [default cleared pair]
+		dc.b 	1,0,0			    ; User Menu [function 118] [default cleared pair]
+		dc.b 	1,0,0			    ; User Menu [function 119] [default cleared pair]
+		dc.b 	1,0,0			; 5   User Menu [function 120] [default cleared pair]
+		dc.b 	1,0,0			    ; User Menu [function 121] [default cleared pair]
+		dc.b 	1,0,0			    ; User Menu [function 122] [default cleared pair]
+		dc.b 	1,0,0			    ; User Menu [function 123] [default cleared pair]
+		dc.b 	1,0,0			    ; User Menu [function 124] [default cleared pair]
+		dc.b 	1,0,0			; 10  User Menu [function 125] [default cleared pair]
+		dc.b 	1,0,0			    ; User Menu [function 126] [default cleared pair]
+		dc.b 	1,0,0			    ; User Menu [function 127] [default cleared pair]
+		dc.b 	1,0,0			    ; User Menu [function 128] [default cleared pair]
+		dc.b 	1,0,0			    ; User Menu [function 129] [default cleared pair]
+		dc.b 	1,0,0			; 15  User Menu [function 130] [default cleared pair]
+		dc.b 	1,0,0			    ; User Menu [function 131] [default cleared pair]
+		dc.b 	1,0,0			    ; User Menu [function 132] [default cleared pair]
+		dc.b 	1,0,0			    ; User Menu [function 133] [default cleared pair]
+		dc.b 	1,0,0			    ; User Menu [function 134] [default cleared pair]
+; Groups 135..151 cover user-menu, configuration and editor operations.
+		dc.b 	"U",Ami,0		; 135 Add User menu
+		dc.b 	"U",Ami+Shf,0		; 136 Del User menu
+		dc.b 	1,0,0			; 137 Save Default config [default cleared pair]
+		dc.b 	1,0,0			; 138 Save as [default cleared pair]
+		dc.b 	1,0,0			; 139 Load default config [default cleared pair]
+		dc.b 	1,0,0			; 140 Load as [default cleared pair]
+		dc.b 	1,0,0			; 141 Quit options [default cleared pair]
+		dc.b 	1,0,0			; 142 Autosave [default cleared pair]
+		dc.b 	1,0,0			; 143 Load Defalt macros [default cleared pair]
+		dc.b 	1,0,0			; 144 Save default macros [default cleared pair]
+		dc.b 	$80+$53,0,0		; 145 Monitor
+		dc.b 	"P",Ami,0		; 146 Print text
+		dc.b 	"I",Ami+Shf,0		; 147 Check 1.3
+		dc.b 	1,0,0			; 148 Sound On.Off [default cleared pair]
+		dc.b 	1,0,0			; 149 About [default cleared pair]
+		dc.b 	1,0,0			; 150 About [default cleared pair]
+		dc.b 	1,0,0			; 151 Insert ML [default cleared pair]
+; Groups 152..178 default to cleared pairs; their autoload assignments and
+; JFonc handlers can differ, particularly for remote-control entries 152..154.
+; Ed_FCall remaps zero-based indices 183 and above to hidden-program handlers,
+; so the final group does not directly dispatch JFonc entry 184 on that path.
+		dc.b 	1,0,0			; 152 [default cleared pair]
+		dc.b 	1,0,0			; 153 [default cleared pair]
+		dc.b 	1,0,0			; 154 [default cleared pair]
+		dc.b 	1,0,0			; 155 [default cleared pair]
+		dc.b 	1,0,0			; 156 [default cleared pair]
+		dc.b 	1,0,0			; 157 [default cleared pair]
+		dc.b 	1,0,0			; 158 [default cleared pair]
+		dc.b 	1,0,0			; 159 [default cleared pair]
+		dc.b 	1,0,0			; 160 [default cleared pair]
+		dc.b 	1,0,0			; 161 [default cleared pair]
+		dc.b 	1,0,0			; 162 [default cleared pair]
+		dc.b 	1,0,0			; 163 [default cleared pair]
+		dc.b 	1,0,0			; 164 [default cleared pair]
+		dc.b 	1,0,0			; 165 [default cleared pair]
+		dc.b 	1,0,0			; 166 [default cleared pair]
+		dc.b 	1,0,0			; 167 [default cleared pair]
+		dc.b 	1,0,0			; 168 [default cleared pair]
+		dc.b 	1,0,0			; 169 [default cleared pair]
+		dc.b 	1,0,0			; 170 [default cleared pair]
+		dc.b 	1,0,0			; 171 [default cleared pair]
+		dc.b 	1,0,0			; 172Interpreter Setup [default cleared pair]
+		dc.b 	1,0,0			; 173Editor Setup [default cleared pair]
+		dc.b 	1,0,0			; 174Editor Menus [default cleared pair]
+		dc.b 	1,0,0			; 175Editor Dialogs [default cleared pair]
+		dc.b 	1,0,0			; 176Test-Time [default cleared pair]
+		dc.b 	1,0,0			; 177Run-Time [default cleared pair]
+		dc.b 	1,0,0			; 178Colour Palette [default cleared pair]
+		dc.b 	1,0,0			; 179Previous programs [default cleared pair]
+		dc.b 	1,0,0			; 180Next programs [default cleared pair]
+		dc.b 	"A",Ctr,0		; 181All text as block
+		dc.b 	1,0,0			; 182 [default cleared pair]
+		dc.b 	$80+$54,0,0		; 183Go Help
+		dc.b 	1,0,0			; 184 [default cleared pair]
+		dc.b 	$FF,0		; End-of-table marker and following zero byte
+
+.Ed_Code	dc.l	"1.10"			; Emit four configuration-code bytes; EdC_Load does not check this field
+
+.Ed_FConfig					; Mark the end of the fixed configuration region
+
+; Chaines systeme / System strings
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; This length-prefixed block follows the fixed configuration. EdC_LoadTextes
+; reads its length and contents into Ed_Systeme; Ed_GetSysteme locates entries
+; by one-based position. EdT/EdD emit a separator, byte length and payload;
+; their first arguments label entries in the source but are not emitted.
+; Some payloads contain AMOS window-control bytes or binary data, not plain
+; text. Text-only EdT payloads use the next entry's zero separator as a
+; terminator when consumers scan them as strings.
+	dc.l	.Sys2-.Sys1			; Emit the system-block byte length, including marker and alignment
+.Sys1						; Mark the beginning of system-block data
+; D�finitions ligne d'etat / Status-line definitions
+; Entry 1 supplies digit positions used to set Ed_EtXX during configuration
+; loading. Entries 2..6 supply status text and linked/insert-mode labels.
+	EdT	1,<       1  2   3       4        5       6     7>	; Macro: emit the position-marker string
+	EdT	2,<Window-     L-      C-    Free-         Edit- >	; Macro: emit the status background text
+	EdT	3,< Edit>			; Macro: emit the unlinked-window label
+	EdT	4,<Split>			; Macro: emit the linked-window label
+	EdT	5,<O>				; Macro: emit the overwrite-mode label
+	EdT	6,<I>				; Macro: emit the insert-mode label
+	EdT	7,<New project>			; Macro: emit the default project display text
+; Alert, Couleurs messages / Alert, message colours
+	EdD	8,<dc.b 27,"B4",27,"P3",25>	; Macro: emit the window-control byte sequence
+; Etat, Init ligne / Status, initialize line
+	EdD	9,<dc.b 27,"J7",27,"B6",27,"P7",27,"D1",27,"V0",25,27,"C0">	; Macro: emit control bytes
+; Etat, CLW ligne activee / Status, clear active line
+	EdD	10,<dc.b 27,"B6",27,"P7",27,"S0",25,27,"C0">	; Macro: emit control bytes
+; Etat, CLW ligne inactivee / Status, clear inactive line
+	EdD	11,<dc.b 27,"B6",27,"P7",25,27,"C0",27,"S1">	; Macro: emit control bytes
+; Etat, definition des couleurs des zones active / Status, define colours for active areas
+	EdD	12,<dc.b 27,"B6",27,"P7">	; Macro: emit control bytes
+; Touches de fonction de la barre de menu / Menu-bar function keys
+	EdD	13,<dc.b 28,105,77,78,79,145,27,91,92,75,87,29>	; Macro: emit the 12-byte mapping data
+; ESC, Attente caractere / Escape mode, waiting for a character
+	EdD	14,<dc.b 13,10,31,30,27,"I1","AMOS Pro",62,27,"I0",27,"C1",0>	; Macro: emit text/control bytes and an explicit NUL
+; Vide! / Empty!
+	EdT	15,<>				; Macro: emit a zero-length payload
+; ESC, Initialisation / Escape mode, initialization
+	EdD	16,<dc.b 27,"C0",27,"J7",27,"B2",27,"P3",27,"D1",25,27,"V0",30,30,27,"V1",27,"B2",27,"P3",27,"J1",0>	; Macro: emit control bytes and an explicit NUL
+; Inverse, debut bloc / Inverse, start of block
+	EdD	17,<dc.b 27,"B3",27,"P2",27,"J1",0>	; Macro: emit control bytes and an explicit NUL
+; Fin bloc, retour normale / End of block, return to normal
+	EdD	18,<dc.b 27,"B2",27,"P3",27,"J1",0>	; Macro: emit control bytes and an explicit NUL
+; Definition des sliders editeur / Editor slider definitions
+	EdD	19,<dc.b 0,0,0,1,4,4,4,1,0,0,0,1,3,3,3,1>	; Macro: emit 16 data bytes
+; Effacement de l'ecran / Clear the screen
+	EdD	20,<dc.b 27,"J7",27,"B2",27,"P3",27,"D1",27,"V0",25,27,"C0",27,"J1",0>	; Macro: emit control bytes and an explicit NUL
+; Suffixes
+	EdT	21,<.Bak>			; Macro: emit the backup filename suffix
+	EdT	22,<.AMOS>			; Macro: emit the program filename suffix
+; Sliders editeur II / Editor sliders II
+	EdD	23,<dc.b 0,0,0,1,4,4,4,1,0,0,0,1,3,3,3,1>	; Macro: emit 16 data bytes
+; Boutons du mode direct / Direct-mode buttons
+; Esc_BtFonc selects system entry 24 plus a function index and copies its
+; text into the direct-mode line. A backtick terminates the copied text and
+; triggers Return; a NUL leaves it for editing. Entries 24..33 correspond to
+; unshifted F1..F10 and 34..43 to shifted F1..F10.
+	EdT	24,<ListBank`>			; Macro: emit the F1 template
+	EdT	25,<Default`>			; Macro: emit the F2 template
+	EdT	26,<Dir`>			; Macro: emit the F3 template
+	EdT	27,<Dir$='>			; Macro: emit the F4 template
+	EdT	28,<Parent`>			; Macro: emit the F5 template
+	EdT	29,<Load Fsel$('*.Abk')>	; Macro: emit the F6 template
+	EdT	30,<Save Fsel$('*.Abk')>	; Macro: emit the F7 template
+	EdT	31,<Load Iff '>			; Macro: emit the F8 template
+	EdT	32,<Save Iff '>			; Macro: emit the F9 template
+	EdT	33,<? Fsel$('**')`>		; Macro: emit the F10 template
+	EdT	34,<Screen Close >		; Macro: emit the shifted F1 template
+	EdT	35,<Screen Open >		; Macro: emit the shifted F2 template
+	EdT	36,<Wind Open >			; Macro: emit the shifted F3 template
+	EdT	37,<Wind Close`>			; Macro: emit the shifted F4 template
+	EdT	38,<Bob Off : Sprite Off`>	; Macro: emit the shifted F5 template
+	EdT	39,<Freeze`>			; Macro: emit the shifted F6 template
+	EdT	40,<UnFreeze`>			; Macro: emit the shifted F7 template
+	EdT	41,<Amal Off`>			; Macro: emit the shifted F8 template
+	EdT	42,<Edit`>			; Macro: emit the shifted F9 template
+	EdT	43,<System>			; Macro: emit the shifted F10 template
+	EdT	44,<>				; Macro: emit a zero-length payload
+; Fichiers systeme / System files
+	EdT	45,<AMOSPro_Editor_Resource.Abk>	; Macro: emit the resource-bank filename
+	EdT	46,<AMOSPro_Editor_Macros>	; Macro: emit the macros filename
+	EdT	47,<AMOSPro_Editor_LastSession>	; Macro: emit the last-session filename
+	EdT	48,<AMOSPro_Editor_Samples.Abk>	; Macro: emit the samples-bank filename
+	EdT	49,<New_Project_>		; Macro: emit the default new-project name prefix
+	dc.b	0,$FF				; Emit the separator and end-of-table marker
+	even					; Pad if needed to align the following data
+.Sys2						; Mark the end of the system block
+
+; Chaines Menus / Menu strings
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; EdC_LoadTextes loads this length-prefixed payload into EdM_Messages.
+; The menu data is included from a separate file; this directive does not
+; describe its internal format. Menu labels can be addressed by offsets into
+; EdM_Messages, as in Mn_GetOption; user-menu labels use a different block.
+	dc.l	.Mn2-.Mn1			; Emit the included block's length, including any alignment padding
+.Mn1	IncBin	"bin/Editor_Menus.asc"		; Include the menu-data file as bytes
+	Even					; Pad if needed to align the next block
+.Mn2						; Mark the end of the included block
+
+; Messages de l'�diteur / Editor messages
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; EdC_LoadTextes loads this block into Ed_Messages. Ed_GetMessage selects a
+; one-based position and returns its payload address and length byte; it
+; does not validate the pointer, position or block bounds. The EdT index is
+; a source label only: the macro emits a zero separator, one-byte length and
+; payload, not the index. Empty entries are still records and retain positions.
+; The next record's zero separator also terminates text scanned as a string.
+; These are default strings, not proof that each associated action succeeds.
+	dc.l	Ed2-Ed1				; Emit the message-block length, marker and any alignment padding included
+; Entries 1..25: window, block, program, confirmation and about text.
+Ed1	EdT	1,<Link cursor movement: please click on the window to link...>	; Mark the block start and emit entry 1
+	EdT	2,<Cannot hide the last window.>
+	EdT	3,<Too many windows.>
+	EdT	4,<No more Undo.>
+	EdT	5,<No mode Redo.>
+	EdT	6,<What block?>
+	EdT	7,<Block stored in memory.>
+	EdT	8,<Block deleted from memory.>
+	EdT	9,<Error in previous program: >
+	EdT	10,<Out of memory! Cannot load program.>
+	EdT	11,< already exists. Overwrite?>
+	EdT	12,<Program already run.>
+	EdT	13,<Editor command not runnable.>
+	EdT	14,<This editor command needs a string.>
+	EdT	15,<Program is not an accessory.>
+	EdT	16,<Editor function not found.>
+	EdT	17,<Yes>
+	EdT	18,<No>
+	EdT	19,<Cancel>
+	EdT	20,<Quit AMOS Professional. Are you sure?>
+	EdT	21,<AMOS Professional>
+	EdT	22,<By Fran�ois Lionet>
+	EdT	23,<� 1992 Europress Software Ltd.>
+	EdT	24,< extensions loaded.>
+	EdT	25,<New all hidden programs. Are you sure?>
+; Entries 26..41: search, replace, progress and save-confirmation text.
+	EdT	26,<Search>
+	EdT	27,<Enter string to look for:>
+	EdT	28,<[F2] Upper Case = Lower Case>
+	EdT	29,<Ok>
+	EdT	30,<Recording your macro. Click mouse button to end.>
+	EdT	31,<Enter replace string:>
+	EdT	32,<All in Marked Block>
+	EdT	33,<Search and Replace>
+	EdT	34,<All Occurences>
+	EdT	35,<[F1] Backward>
+	EdT	36,<...Searching [Control]+[C] to abort...>
+	EdT	37,<...Searching & Replacing [Control]+[C] to abort...>
+	EdT	38,<Replace in whole block. Are you sure?>
+	EdT	39,<Replace in whole text. Are you sure?>
+	EdT	40,< change(s) done.>
+	EdT	41,< not saved. Save?>
+; Entries 42..65: macro recording, file operations and mark messages.
+; Ed_File_Selector consumes four consecutive records beginning at a selected
+; message number, for example 51..54 when saving macro definitions.
+	EdT	42,<Macro Definition>
+	EdT	43,<Please press a key to assign the macro to.>
+	EdT	44,<This key is already assigned to a macro. Erase the current macro?>
+	EdT	45,<Macro successfully recorded.>
+	EdT	46,<This function cannot be used in a macro!>
+	EdT	47,<Erase a macro>
+	EdT	48,<Please press the key assigned to the macro you want to erase.>
+	EdT	49,<This key is not assigned to a macro!>
+	EdT	50,<Erase all the macro definitions. Are you sure?>
+	EdT	51,<AMOSPro.*>
+	EdT	52,<AMOSPro.Macros>
+	EdT	53,<Save Macro Definitions>
+	EdT	54,<Ensure the filename begins with 'AMOSPro.'>
+	EdT	55,<AMOSPro.*>
+	EdT	56,<AMOSPro.Macros>
+	EdT	57,<Load Macro Definitions>
+	EdT	58,<Please choose a macro file.>
+	EdT	59,<Erase old macro definition. Are you sure?>
+	EdT	60,<No macros defined.>
+	EdT	61,<Saving macro definitions.>
+	EdT	62,<Loading macro definitions.>
+	EdT	63,<This file is not an AMOSPro Macro file!>
+	EdT	64,<Mark set.>
+	EdT	65,<Mark not defined.>
+; Entries 66..93: four-record file-selector groups for program and block I/O.
+; Empty strings are intentional entries; removing one changes later indices.
+	EdT	66,<*.AMOS>
+	EdT	67,<>
+	EdT	68,<Load a hidden program>
+	EdT	69,<Please choose program to load.>
+	EdT	70,<*.AMOS>
+	EdT	71,<>
+	EdT	72,<Load an AMOS program>
+	EdT	73,<>
+	EdT	74,<*.AMOS>
+	EdT	75,<>
+	EdT	76,<Save an AMOS program>
+	EdT	77,<Ensure filename ends with '.AMOS'>
+	EdT	78,<*.AMOS>
+	EdT	79,<>
+	EdT	80,<Merge an AMOS Program>
+	EdT	81,<>
+	EdT	82,<*.Asc>
+	EdT	83,<>
+	EdT	84,<Save the block as an ASCII file>
+	EdT	85,<>
+	EdT	86,<*.Asc>
+	EdT	87,<>
+	EdT	88,<Merge an ASCII file>
+	EdT	89,<>
+	EdT	90,<*.AMOS>
+	EdT	91,<>
+	EdT	92,<Save the block as an AMOS program>
+	EdT	93,<Ensure filename ends in '.AMOS'>
+; Entries 94..111: keyboard/menu assignment and program-to-menu text.
+	EdT	94,<Keyboard shortcuts>
+	EdT	95,<Please choose the option to assign in the menu.>
+	EdT	96,<Press any key to abort>
+	EdT	97,<Now, press the desired keyboard combination.>
+	EdT	98,<This key is already used. Proceed anyway?>
+	EdT	99,<This menu option cannot be assigned to a key.>
+	EdT	100,<*.AMOS>
+	EdT	101,<>
+	EdT	102,<Program to Menu>
+	EdT	103,<Please choose the program to run>
+	EdT	104,<Program to Menu>
+	EdT	105,<This menu option cannot be assigned to a program!>
+	EdT	106,<This menu option is already assigned to a program!>
+	EdT	107,<Option: >
+	EdT	108,<Program: >
+	EdT	109,<Replace>
+	EdT	110,<Erase>
+	EdT	111,<[F1] Load as hidden program>
+; Entries 112..129: line, buffer, tab and user-menu prompts.
+	EdT	112,<Goto Line>
+	EdT	113,<Please enter line number:>
+	EdT	114,<Set Buffer Size>
+	EdT	115,<Please enter new buffer size:>
+	EdT	116,<Text buffer too small. Adapt size?>
+	EdT	117,<Set Tab Value>
+	EdT	118,<Please enter new tab value:>
+	EdT	119,<Command line:>
+	EdT	120,<[F2] Load in current program window>
+	EdT	121,<[F3] Keep after run>
+	EdT	122,<New current program. Are you sure?>
+	EdT	123,<Delete User Option>
+	EdT	124,<Please choose the option in the 'User' menu.>
+	EdT	125,<This is not a 'User' menu option!>
+	EdT	126,<Add User Option>
+	EdT	127,<Please enter option name:>
+	EdT	128,<User Menu Call>
+	EdT	129,<You should assign a program to this option!>
+; Entries 130..141: configuration file-selector and save/load messages.
+	EdT	130,<**>
+	EdT	131,<>
+	EdT	132,<Save the current configuration>
+	EdT	133,<>
+	EdT	134,<**>
+	EdT	135,<>
+	EdT	136,<Load an AMOS Professional configuration>
+	EdT	137,<>
+	EdT	138,<Cannot save configuration>
+	EdT	139,<Cannot load configuration>
+	EdT	140,<Save default configuration. Are you sure?>
+	EdT	141,<Current configuration not saved. Save it?>
+; Entries 142..165: autosave, quit, file progress and warm-start messages.
+	EdT	142,<Autosave>
+	EdT	143,<Number of minutes between warnings, (0 to prevent autosave):>
+	EdT	144,<Quit Options>
+	EdT	145,<[F1] Confirm quit>
+	EdT	146,<[F2] Save configuration>
+	EdT	147,<[F3] Save macros>
+	EdT	148,<[F4] Enable Auto-resume>
+	EdT	149,<Saving auto-resume information>
+	EdT	150,<WARNING!>
+	EdT	151,<Cannot save editor setup: warm-start not enabled.>
+	EdT	152,<Saving current configuration>
+	EdT	153,<Loading configuration>
+	EdT	154,<Saving >
+	EdT	155,<Loading >
+	EdT	156,<Saving as ASCII >
+	EdT	157,<Printing block>
+	EdT	158,<Merging >
+	EdT	159,<Loading auto-resume information.>
+	EdT	160,<Warm start Error>
+	EdT	161,<Sorry, Editor configuration not recoverable!>
+	EdT	162,<Cannot delete warm-start information!>
+	EdT	163,<Make sure your AMOSPro disc is not protected, and click on 'OK'>
+	EdT	164,<Retry>
+	EdT	165,<Cancel>
+; Entries 166..189: editor information, program statistics, executable
+; import and other alerts. The original v1.1 notes are retained below.
+	EdT	166,<AMOS Professional Editor Information>
+	EdT	167,<Free chip-ram: >
+	EdT	168,<Free fast-ram: >
+	EdT	169,<About current program>
+	EdT	170,<Text length: >
+	EdT	171,<Bank length: >
+	EdT	172,<Number of visible lines: >
+	EdT	173,<Number of instructions: >
+	EdT	174,< byte(s)>
+	EdT	175,<Next>
+	EdT	176,<Prev>
+	EdT	177,<Extension number >
+	EdT	178,<**>
+	EdT	179,<>
+	EdT	180,<Insert machine language into procedure>
+	EdT	181,<Please choose a RELOCATABLE program!>
+	EdT	182,<This is not a relocatable executable routine!>
+	EdT	183,<This line can't be modified>
+	EdT	184,<Disc error>
+	EdT	185,<Out of memory: cannot open menus.>
+	EdT	186,<Low memory: clearing program display.>
+	EdT	187,<This was the last window. Quit AMOS Professional?>		v1.1
+	EdT	188,<See Latest News in the Help menu>				v1.1
+	EdT	189,<for information about this version.>			v1.1
+; Entries 190..194 are empty records; 195..222 contain reader, editor,
+; printing, registration and monitor text. Preserve their order and wording.
+	EdT	190,<>
+	EdT	191,<>
+	EdT	192,<>
+	EdT	193,<>
+	EdT	194,<>
+	EdT	195,<AMOS Professional Text Reader>
+	EdT	196,<Line # >
+	EdT	197,<No errors>
+	EdT	198,<...Testing...>
+	EdT	199,<Line too long.>
+	EdT	200,<Top of text.>
+	EdT	201,<Bottom of text.>
+	EdT	202,<Out of buffer space.>
+	EdT	203,<Not a procedure.>
+	EdT	204,<Out of memory.>
+	EdT	205,<Not found.>
+	EdT	206,<Not done.>
+	EdT	207,<Not an AMOS program.>
+	EdT	208,<Text buffer too small.>
+	EdT	209,<Check printer then select OK.>
+	EdT	210,>>>
+	EdT	211,< at line >
+	EdT	212,<Direct mode [ESC]>
+	EdT	213,<Editor [RETURN]>
+	EdT	214,<Print block>
+	EdT	215,<Print program>
+	EdT	216,<Printer not ready.>
+	EdT	217,<Printing program>
+	EdT	218,<Editor display being reset!>
+	EdT	219,<         Registered User: >
+	EdT	220,<     Registration Number: >
+	EdT	221,<Warning: precision mismatch. Please read help file.>
+	EdT	222,<Monitor not found.>
+	dc.b	0,$ff				; Emit the separator and end-of-table marker
+	even					; Pad if needed to align the following block
+Ed2						; Mark the end of the editor-message block
+
+;
+; Messages d'erreur TEST-TIME / TEST-TIME error messages
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; EdC_LoadTextes loads this length-prefixed block into Ed_TstMessages.
+; EdT emits a zero separator, one-byte length and message text; its first
+; argument is a source label, not emitted data. The 54 entries are located
+; by one-based position, so their order and original wording are significant.
+; The next record's zero separator terminates text scanned as a string.
+;
+; With A0=0, Ed_GetError maps return codes -1..-54 to these positions; code 0
+; also resolves to the first entry. A supplied nonzero A0 bypasses this
+; lookup. Ed_GetMessageA0 does not check the table pointer, index or bounds.
+; RESOURCE$ selectors -4001..-4054 also select these entries when this table
+; is loaded. These observations describe source behavior, not runtime tests.
+	dc.l	.Test2-.Test1			; Emit the block length, including marker and any alignment padding
+.Test1						; Mark the start of the test-message payload
+; Entries 1..10: general structure, direct-mode and buffer diagnostics.
+	EdT	1,<Bad structure>
+	EdT	2,<User function not defined>
+	EdT	3,<Variable buffer can't be changed in the middle of a program!>
+	EdT	4,<This instruction must be alone on a line>
+	EdT	5,<Extension not loaded>
+	EdT	6,<Too many direct mode variables>
+	EdT	7,<Illegal direct mode>
+	EdT	8,<Variable buffer too small>
+	EdT	9,<No jumps allowed into the middle of a loop!>
+	EdT	10,<Structure too long>
+; Entries 11..20: procedures, shared variables and parameters.
+	EdT	11,<This instruction must be used within a procedure>
+	EdT	12,<This variable is already defined as SHARED>
+	EdT	13,<This array is not defined in the main program>
+	EdT	14,<Use empty brakets when defining a shared array>
+	EdT	15,<Shared must be alone on a line>
+	EdT	16,<Procedure's limits must be alone on a line>
+	EdT	17,<Procedure not closed>
+	EdT	18,<Procedure not opened>
+	EdT	19,<Illegal number of parameters>
+	EdT	20,<Undefined procedure>
+; Entries 21..34: conditional and loop-structure diagnostics.
+	EdT	21,<ELSE without IF>
+	EdT	22,<IF without ENDIF>
+	EdT	23,<ENDIF without IF>
+	EdT	24,<ELSE without ENDIF>
+	EdT	25,<No THEN in a structured test>
+	EdT	26,<Not enough loops to exit>
+	EdT	27,<DO without LOOP>
+	EdT	28,<LOOP without DO>
+	EdT	29,<WHILE without matching WEND>
+	EdT	30,<WEND without WHILE>
+	EdT	31,<REPEAT without matching UNTIL>
+	EdT	32,<UNTIL without REPEAT>
+	EdT	33,<FOR without matching NEXT>
+	EdT	34,<NEXT without FOR>
+; Entries 35..44: syntax, memory, arrays, types, labels and control flow.
+	EdT	35,<Syntax error>
+	EdT	36,<Out of memory>
+	EdT	37,<Variable name's buffer too small>
+	EdT	38,<Array not dimensioned>
+	EdT	39,<Array already dimensioned>
+	EdT	40,<Type mismatch error>
+	EdT	41,<Undefined label>
+	EdT	42,<Label defined twice>
+	EdT	43,<Trap must be immediately followed by an instruction>
+	EdT	44,<No ELSE IF after an ELSE>
+; Entries 45..50: includes, AMOS 1.3 compatibility and command placement.
+; Entry 49 is a positive compatibility message, not an error: Ed_Check1.3
+; selects it when its compatibility flag is clear, and entry 48 otherwise.
+	EdT	45,<Cannot load included file>
+	EdT	46,<Included file is not an AMOS program>
+	EdT	47,<Instruction not compatible with AMOS 1.3>
+	EdT	48,<This program holds too many banks for AMOS 1.3>
+	EdT	49,<This program is compatible with AMOS 1.3>
+	EdT	50,<This command must begin your program (but AFTER 'Set Buffer')>
+; Entries 51..54: equate-file and equate-type diagnostics.
+	EdT	51,<Equate not defined>
+	EdT	52,<Cannot load equate file>
+	EdT	53,<Bad format in equate file>
+	EdT	54,<Equate not of the right type>
+	dc.b	0,$FF				; Emit the separator and end-of-table marker
+	Even					; Pad if needed to align the following block
+.Test2						; Mark the end of the test-message payload
+;
+; Messages d'erreur RUN TIME
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	dc.l .Error2-.Error1
+
+; 0-19 FATALS
+; ~~~~~~~~~~~
+; The preceding longword gives this payload's length; EdC_LoadTextes loads
+; it into Ed_RunMessages. Each EdT emits a zero separator, one-byte length
+; and text; its first argument is a source label, not emitted data. The 201
+; entries run from code 0 to 200, including empty records that must retain
+; their positions. The next separator also terminates text scanned as a string.
+;
+; With A0=0, Ed_GetError maps positive runtime codes to one-based table
+; positions code+1; code 0 instead selects the test-message table. A supplied
+; nonzero A0 bypasses this lookup, which does not check table bounds.
+; RESOURCE$(-5001) selects position 1, the empty code-0 entry; selectors
+; through -5201 select the remaining entries in order. These are source-traced
+; default messages, not evidence that each error path was exercised.
+.Error1	EdT	0,<>				; Mark the payload start and emit the empty code-0 record
+	EdT	1,<RETURN without GOSUB>
+	EdT	2,<POP without GOSUB>
+	EdT	3,<Error not resumed>
+	EdT	4,<Can't resume to a label>
+	EdT	5,<No ON ERROR PROC before this instruction>
+	EdT	6,<Resume label not defined>
+	EdT	7,<Resume without error>
+	EdT	8,<Error procedure must RESUME to end>
+	EdT	9,<Program interrupted>
+	EdT	10,<End of program>
+	EdT	11,<Out of variable space>
+	EdT	12,<Cannot open math libraries>
+	EdT	13,<Out of stack space>
+	EdT	14,<>
+	EdT	15,<User function not defined>
+	EdT	16,<Illegal user function call>
+	EdT	17,<Illegal direct mode>
+	EdT	18,<>
+	EdT	19,<>
+; 20- Messages normaux / 20- Normal messages
+; ~~~~~~~~~~~~~~~~~~~~
+	EdT	20,<Division by zero>
+	EdT	21,<String too long>
+	EdT	22,<Syntax error>
+	EdT	23,<Illegal function call>
+	EdT	24,<Out of memory>
+	EdT	25,<Address error>
+	EdT	26,<>
+	EdT	27,<Non dimensioned array>
+	EdT	28,<Array already dimensioned>
+	EdT	29,<Overflow>
+	EdT	30,<Bad IFF format>
+	EdT	31,<IFF compression not recognised>
+	EdT	32,<Can't fit picture in current screen>
+	EdT	33,<Out of data>
+	EdT	34,<Type mismatch>
+	EdT	35,<Bank already reserved>
+	EdT	36,<Bank not reserved>
+	EdT	37,<Fonts not examined>
+	EdT	38,<Menu not opened>
+	EdT	39,<Menu item not defined>
+	EdT	40,<Label not defined>
+	EdT	41,<No data after this label>
+	EdT	42,<>
+	EdT	43,<>
+	EdT	44,<Font not available>
+; Messages d'erreur ecrans/fenetres / Screen/window error messages
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	EdT	45,<>
+	EdT	46,<Block not defined>
+	EdT	47,<Screen not opened>
+	EdT	48,<Illegal screen parameter>
+	EdT	49,<Illegal number of colours>
+	EdT	50,<Valid screen numbers range 0 to 7>
+	EdT	51,<Too many colours in flash>
+	EdT	52,<Flash declaration error>
+	EdT	53,<Shift declaration error>
+	EdT	54,<Text window not opened>
+	EdT	55,<Text window already opened>
+	EdT	56,<Text window too small>
+	EdT	57,<Text window too large>
+	EdT	58,<>
+	EdT	59,<Bordered text windows not on edge of screen>
+	EdT	60,<Illegal text window parameter>
+	EdT	61,<>
+	EdT	62,<Text window 0 can't be closed>
+	EdT	63,<This text window has no border>
+	EdT	64,<>
+	EdT	65,<Block not found>
+	EdT	66,<Illegal block parameters>
+	EdT	67,<Screens can't be animated>
+	EdT	68,<Bob not defined>
+	EdT	69,<Screen already in double buffering>
+	EdT	70,<Can't set dual playfield>
+	EdT	71,<Screen not in dual playfield mode>
+	EdT	72,<Scrolling zone not defined>
+	EdT	73,<No zones defined>
+	EdT	74,<Icon not defined>
+	EdT	75,<Rainbow not defined>
+	EdT	76,<Copper not disabled>
+	EdT	77,<Copper list too long>
+	EdT	78,<Illegal copper parameter>
+; Messages d'erreur disque / Disk error messages
+; ~~~~~~~~~~~~~~~~~~~~~~~~
+; Ed_DError and the runtime DiskErr path map recognized DOS IoErr codes in
+; table order starting at AMOS code 79. The original numeric notes below
+; identify corresponding DOS codes, not additional emitted data.
+	EdT	79,<File already exists>
+	EdT	80,<Directory not found>			204
+	EdT	81,<File not found>				205
+	EdT	82,<Illegal file name>				210
+	EdT	83,<Disc is not validated>			213
+	EdT	84,<Disc is write protected>			214
+	EdT	85,<Directory not empty>			216
+	EdT	86,<Device not available>			218
+	EdT	87,<>						220
+	EdT	88,<Disc full>					221
+	EdT	89,<File is protected against deletion>		222
+	EdT	90,<File is write protected>			223
+	EdT	91,<File is protected against reading>		224
+	EdT	92,<Not an AmigaDOS disc>			225
+	EdT	93,<No disc in drive>				226
+	EdT	94,<I/O error>
+	EdT	95,<File format not recognised>
+	EdT	96,<File already opened>
+	EdT	97,<File not opened>
+	EdT	98,<File type mismatch>
+	EdT	99,<Input too long>
+	EdT	100,<End of file>
+	EdT	101,<Disc error>
+	EdT	102,<Instruction not allowed here>
+	EdT	103,<>
+; Message d'erreur sprites/souris / Sprite/mouse error message
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	EdT	104,<>
+	EdT	105,<Sprite error>
+	EdT	106,<>
+	EdT	107,<Syntax error in animation string>
+	EdT	108,<Next without For in animation string>
+	EdT	109,<Label not defined in animation string>
+	EdT	110,<Jump To/Within autotest in animation string>
+	EdT	111,<Autotest already opened>
+	EdT	112,<Instruction only valid in autotest>
+	EdT	113,<Animation string too long>
+	EdT	114,<Label already defined in animation string>
+	EdT	115,<Illegal instruction during autotest>
+	EdT	116,<Amal bank not reserved>
+	EdT	117,<>
+	EdT	118,<>
+	EdT	119,<>
+; Messages d'erreur dialogues / Dialogue error messages
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	EdT	120,<Interface error: bad syntax>
+	EdT	121,<Interface error: out of memory>
+	EdT	122,<Interface error: label defined twice>
+	EdT	123,<Interface error: label not defined>
+	EdT	124,<Interface error: channel already defined>
+	EdT	125,<Interface error: channel not defined>
+	EdT	126,<Interface error: screen modified>
+	EdT	127,<Interface error: variable not defined>
+	EdT 	128,<Interface error: illegal function call>
+	EdT	129,<Interface error: type mismatch>
+	EdT	130,<Interface error: buffer to small>
+	EdT	131,<Interface error: illegal number of parameters>
+	EdT	132,<>
+	EdT	133,<>
+	EdT	134,<>
+	EdT	135,<>
+	EdT	136,<>
+	EdT	137,<>
+	EdT	138,<>
+	EdT	139,<>
+; Messages d'erreur DEVICE / PRINTER / SERIAL / DEVICE / PRINTER / SERIAL error messages
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	EdT	140,<Device already opened>
+	EdT	141,<Device not opened>
+	EdT	142,<Device cannot be opened>
+	EdT	143,<Command not supported by device>
+	EdT	144,<Device error>
+; Messages Serie / Serial messages
+	EdT	145,<Serial device already in use>
+	EdT	146,<>
+	EdT	147,<Invalid baud rate>
+	EdT	148,<Out of memory (serial device)>
+	EdT	149,<Bad parameter>
+	EdT	150,<Hardware data overrun>
+	EdT	151,<>
+	EdT	152,<>
+	EdT	153,<>
+	EdT	154,<>
+	EdT	155,<Timeout error>
+	EdT	156,<Buffer overflow>
+	EdT	157,<No data set ready>
+	EdT	158,<>
+	EdT	159,<Break detected>
+	EdT	160,<Selected unit already in use>
+; Message Printer / Printer message
+	EdT	161,<User canceled request>
+	EdT	162,<Printer cannot output graphics>
+	EdT	163,<>
+	EdT	164,<Illegal print dimensions>
+	EdT	165,<>
+	EdT	166,<Out of memory (printer device)>
+	EdT	167,<Out of internal memory (printer device)>
+; Messages libraries / Library messages
+	EdT	168,<Library already opened>
+	EdT	169,<Library not opened>
+	EdT	170,<Cannot open library>
+; Messages parallel / Parallel messages
+	EdT	171,<Parallel device already used>
+	EdT	172,<Out of memory (parallel device)>
+	EdT	173,<Invalid parallel parameter>
+	EdT	174,<Parallel line error>
+	EdT	175,<>
+	EdT	176,<Parallel port reset>
+	EdT	177,<Parallel initialisation error>
+; Music errors
+; The music extension selects these error numbers using 178 plus an offset;
+; retain the original offset notes as source annotations.
+	EdT	178,<Wave not defined>				0
+	EdT	179,<Sample not defined>			1
+	EdT	180,<Sample bank not found>			2
+	EdT	181,<256 characters for a wave>			3
+	EdT	182,<Wave 0 and 1 are reserved>			4
+	EdT	183,<Music bank not found>			5
+	EdT	184,<Music not defined>				6
+	EdT	185,<Can't open narrator>			7
+	EdT	186,<Not a tracker module>			8
+	EdT	187,<Cannot load med.library>			9
+	EdT	188,<Cannot start med.library>			10
+	EdT	189,<Not a med module>				11
+	EdT	190,<>
+	EdT	191,<>
+	EdT	192,<>
+; AREXX
+; ~~~~~
+	EdT	193,<Arexx port already opened>
+	EdT	194,<Arexx library not found>
+	EdT	195,<Cannot open Arexx port>
+	EdT	196,<Arexx port not opened>
+	EdT	197,<No Arexx message waiting>
+	EdT	198,<Arexx message not answered to>
+	EdT	199,<Arexx Device not interactive>
+; Misc
+; ~~~~
+	EdT	200,<Cannot open powerpacker.library (v35)>
+	dc.b	0,$ff				; Emit the separator and end-of-table marker
+	even					; Pad if needed to align the following block
+.Error2						; Mark the end of the runtime-message payload
+
+; Programmes AUTOLOAD / AUTOLOAD programs
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; EdC_LoadTextes loads this length-prefixed block into Ed_MnPrograms. EdT
+; emits a zero separator, one-byte length and text; its first argument is a
+; source label, not emitted data. The 46 records are addressed by one-based
+; position. The next separator also terminates text scanned as a string.
+;
+; Ed_AutoLoad assignments select program-name and command-text indices from
+; this same block. Ed_PrgCommand copies the selected name and, for a nonzero
+; command index, copies that text into the COMMAND LINE$ record; zero instead
+; uses the current line from the cursor. The lookup and copies do not check
+; their local bounds. The table contains defaults; neither a path nor an
+; assignment guarantees that the corresponding program can be loaded.
+; Colon-terminated path prefixes use Amiga-style names; this table alone does
+; not establish a Windows mapping or replacement.
+	dc.l	Auto2-Auto1			; Emit payload length, including marker and any alignment padding
+; Entry 1 is the HELP program name; entries 2..17 are its default topic texts.
+Auto1	EdT	1,<AMOSPro_Accessories:AMOSPro_Help/AMOSPro_Help.AMOS>	; Mark the payload start and emit the name
+	EdT	2,<HelpMenu>
+	EdT	3,<HelpHelp>
+	EdT	4,<HelpKeyHelp>
+	EdT	5,<HelpDirect>
+	EdT	6,<HelpSyntax>
+	EdT	7,<HelpBasics>
+	EdT	8,<HelpScreenCon>
+	EdT	9,<HelpObjects>
+	EdT	10,<HelpAudio>
+	EdT	11,<HelpInterface>
+	EdT	12,<HelpIO>
+	EdT	13,<HelpAmigaDos>
+	EdT	14,<HelpDebug>
+	EdT	15,<HelpMC>
+	EdT	16,<HelpTables>
+	EdT	17,<HelpInfo>
+; Entries 18..23 are short stored strings; their intended use is not
+; established by the default assignments traced here.
+	EdT	18,<A>
+	EdT	19,<A>
+	EdT	20,<A>
+	EdT	21,<B>
+	EdT	22,<C>
+	EdT	23,<D>
+; Entries 24 and 27..31 are editor-configuration command texts; 25..26
+; are the interpreter and editor configuration program names.
+	EdT	24,<EDIT6>
+	EdT	25,<AMOSPro_System:Interpreter_Config.AMOS>
+	EdT	26,<AMOSPro_System:Editor_Config.AMOS>
+	EdT	27,<EDIT1>
+	EdT	28,<EDIT2>
+	EdT	29,<EDIT3>
+	EdT	30,<EDIT4>
+	EdT	31,<EDIT5>
+; Entries 32..39 pair accessory names with command texts in the default
+; user-menu assignments. Repeated names and commands remain separate records.
+	EdT	32,<AMOSPro_Accessories:Object_Editor.AMOS>
+	EdT	33,<GRABO>
+	EdT	34,<AMOSPro_Accessories:Object_Editor.AMOS>
+	EdT	35,<GRABI>
+	EdT	36,<AMOSPro_Accessories:Sample_Bank_Maker.AMOS>
+	EdT	37,<GRAB>
+	EdT	38,<AMOSPro_Accessories:Resource_Bank_Maker.AMOS>
+	EdT	39,<GRAB>
+; Entries 40..46 are program names used by further user-menu assignments.
+	EdT	40,<AMOSPro_Accessories:Disc_Manager.AMOS>
+	EdT	41,<AMOSPro_Accessories:Object_Editor.AMOS>
+	EdT	42,<AMOSPro_Accessories:Sample_Bank_Maker.AMOS>
+	EdT	43,<AMOSPro_Accessories:Resource_Bank_Maker.AMOS>
+	EdT	44,<AMOSPro_Tutorial:ReTokenise.AMOS>
+	EdT	45,<AMOSPro_Compiler:Compiler_Shell.AMOS>
+	EdT	46,<AMOSPro_Compiler:Tiny_Shell.AMOS>
+	dc.b	0,$ff				; Emit the separator and end-of-table marker
+	even					; Pad if needed to align the following block
+Auto2						; Mark the end of the autoload text payload
+
+; USER Menu
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; EdC_LoadTextes loads this length-prefixed label block into EdM_User.
+; EdT emits a zero separator, one-byte length and text; its first argument is
+; a source label, not emitted data. These 20 records retain their positions
+; even when empty. The next separator also terminates text scanned as a string.
+;
+; When the block is nonnull, EdM_Init walks 20 slots and builds a synthetic
+; definition for each, attempting to create an object for nonempty labels.
+; It prepares a 16-byte padded field and copies at most 14 nonempty label
+; bytes into it. The matching
+; default Ed_AutoLoad assignments select the corresponding programs.
+; Ed_AddUser searches for the first empty record but rejects positions 20
+; and above; the reason for this limit is not established by this table.
+	dc.l	Menu2-Menu1			; Emit payload length, including marker and any alignment padding
+; Slots 1..4 have accessory actions in the default assignment table.
+Menu1	EdT	1,<Edit Objects>		; Mark the payload start and emit the first label
+	EdT	2,<Edit Icons>
+	EdT	3,<Edit Samples>
+	EdT	4,<Edit Resource>
+	EdT	5,<>				; Emit an empty slot
+; Slots 6..9 select additional default accessories.
+	EdT	6,<Disc Manager>
+	EdT	7,<Object Ed.>
+	EdT	8,<Sample Maker>
+	EdT	9,<Resource Ed.>
+	EdT	10,<>				; Emit an empty slot
+; Slots 11..13 select the re-tokeniser and compiler programs by default.
+	EdT	11,<Re-tokeniser>
+	EdT	12,<Compiler Shell>
+	EdT	13,<Compile>
+; Slots 14..20 are empty default records; preserve each position.
+	EdT	14,<>
+	EdT	15,<>
+	EdT	16,<>
+	EdT	17,<>
+	EdT	18,<>
+	EdT	19,<>
+	EdT	20,<>
+	dc.b	0,$ff				; Emit the separator and end-of-table marker
+	even					; Pad if needed to align the following block
+Menu2						; Mark the end of the user-label payload
+
+; Definitions Menu / Menu definitions
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; EdC_LoadTextes loads these included bytes into EdM_Definition. EdM_Init
+; consumes eight-byte normal definition records alongside EdM_Messages;
+; a record beginning with "*" separates the normal and AMOS branches.
+; The binary asset supplies the data; this directive does not validate it.
+	dc.l	DMenu2-DMenu1			; Emit the included block's length, including any alignment padding
+DMenu1	Incbin	"bin/Editor_Menus.bin"		; Include the menu-definition file as bytes
+	Even					; Pad if needed to align following data
+DMenu2						; Mark the end of the definition payload
+
+Fin						; Mark the end of the configuration data
+		END				; End the assembly source

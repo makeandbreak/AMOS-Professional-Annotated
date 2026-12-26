@@ -1,0 +1,121 @@
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; +Music.s, list of the library functions on the 06-06-1996 01:48:40
+;
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; Generated Music-extension routine indices, not Amiga OS LVO offsets.
+; The Windows build uses c\Library_Digest.py via extensions\amusic.cmd
+; to derive labels from extensions\+Music.s. Index 1 is a Lib_Empty slot.
+; Audio, speech, raw addresses and Amiga hardware interactions require
+; separate Windows compatibility decisions; this index does not select them.
+L_Mus_Cold:		set	0	; Register extension state, callbacks and music VBL handling.
+L_MOff:			set	2	; Disable audio interrupts and DMA according to music state.
+L_OpNar:		set	3	; Open narrator resources or stop existing async speech.
+L_NarInit:		set	4	; Initialize narrator request defaults if available.
+L_InSay2:		set	5	; SAY with text and synchronous/asynchronous mode.
+L_InSay1:		set	6	; SAY with text using synchronous mode.
+L_Say:			set	7	; Translate or submit speech through the shared narrator path.
+L_InSetTalk:		set	8	; Set supplied narrator voice parameters.
+L_FnMouthWidth:		set	9	; Return cached narrator mouth width.
+L_FnMouthHeight:	set	10	; Return cached narrator mouth height.
+L_InBell0:		set	11	; Play the default bell.
+L_InBell1:		set	12	; Play a bell using the supplied note.
+L_InBoom:		set	13	; Start the BOOM noise effect.
+L_InShoot:		set	14	; Start the SHOOT noise effect.
+L_Shout:		set	15	; Start the BOOM/SHOOT effect across the four voices.
+L_InVolume1:		set	16	; Set all voice volumes and the music master volume.
+L_InVolume2:		set	17	; Set volume for the supplied voice mask.
+L_Vol:			set	18	; Validate and apply per-voice volume.
+L_InTalkStop:		set	19	; Stop recorded asynchronous narrator speech.
+L_InPlay2:		set	20	; PLAY note and wait length on all voices.
+L_InPlay3:		set	21	; PLAY with a voice mask, note and wait length.
+L_GoBel:		set	22	; Validate and prepare shared PLAY/BELL playback.
+L_GoShot:		set	23	; Set up playback for selected voices.
+L_VPlay:		set	24	; Prepare one voice's note, wave or sample.
+L_InPlayOff0:		set	25	; Apply PLAY OFF to all voices.
+L_InPlayOff1:		set	26	; Apply PLAY OFF to the supplied voice mask.
+L_PlOf:			set	27	; Stop selected active envelopes and set restart state.
+L_StopDma:		set	28	; Change selected Amiga audio DMA and interrupt enables.
+L_DmaWait:		set	29	; Wait for hardware timing after audio DMA changes.
+L_InSamBank:		set	30	; Select sample bank 1 through 16.
+; The mask-using SAM LOOP ON handler has an unusual no-argument token
+; definition; ON/OFF parser reachability remains unverified.
+L_InSamLoopOn1:		set	31	; Enable sample looping using the supplied mask.
+L_InSamLoopOn0:		set	32	; Enable sample looping for all voices.
+L_InSamLoopOff1:	set	33	; Disable sample looping using the supplied mask.
+L_InSamLoopOff0:	set	34	; Disable sample looping for all voices.
+L_SL0:			set	35	; Update selected voices' sample-repeat state.
+L_InNoiseTo:		set	36	; Select noise for future PLAY calls on chosen voices.
+L_InSampleTo:		set	37	; Select a bank sample for future PLAY calls.
+L_ISmt:			set	38	; Update selected voices' future sound selectors.
+L_InSamPlay1:		set	39	; Play a sample on all voices at its stored frequency.
+L_InSamPlay2:		set	40	; Play a sample on selected voices at its stored frequency.
+L_InSamPlay3:		set	41	; Play a sample on selected voices at a supplied frequency.
+L_InSamRaw:		set	42	; Play sample data from a supplied address, length and frequency.
+L_GoSam:		set	43	; Prepare shared asynchronous sample playback.
+L_GetSam:		set	44	; Look up sample data, length and frequency in the selected bank.
+L_InSload:		set	45	; Read an open file channel into a bank or address.
+L_SPlay:		set	46	; Enter the sample playback setup path.
+L_SPl0:			set	47	; Set up shared sample/noise playback for a voice.
+L_InWave:		set	48	; Select a wave for future PLAY calls on chosen voices.
+L_InSetWave:		set	49	; Define or replace a wave from a string.
+L_InDelWave:		set	50	; Delete a wave and reset future voice selectors.
+L_InSetEnvel:		set	51	; Set an envelope segment's duration and volume.
+L_RazWave:		set	52	; Stop active envelopes, free waves and reset selectors.
+L_NoWave:		set	53	; Reset all future voice selectors to wave 1.
+L_NeWave:		set	54	; Create or replace a wave record.
+L_WaveAd:		set	55	; Find a wave record by number.
+L_WaveDel:		set	56	; Unlink and free a wave record.
+L_Sami_stop:		set	57	; Disable and acknowledge the four audio interrupts.
+L_EnvOff:		set	58	; Stop selected active envelopes, not all sample DMA.
+L_MuIntE:		set	59	; Process the next envelope segment.
+L_MuInit:		set	60	; Reset normal-music state and stop shared audio.
+L_InMusicOff:		set	61	; Clear normal-music state and call the sound-stop path.
+L_InMusicStop:		set	62	; Clear current music voice counters for stack handling.
+L_InMvolume:		set	63	; Set the normal-music master volume.
+L_MVol:			set	64	; Apply master volume to stacked music voice values.
+L_InVoice:		set	65	; Set the normal-music voice mask.
+L_VOnOf:		set	66	; Update active music voice and audio state.
+L_InMusic:		set	67	; Select a song from the current music bank.
+L_InTempo:		set	68	; Set active music tempo; source accepts 0 through 100.
+L_FnVuMeter:		set	69	; Return and clear a stored voice-volume byte.
+L_FnMusicBase:		set	70	; Return the extension data-zone address, not the music pointer.
+L_InLedOn:		set	71	; Clear the Amiga CIA port bit used by LED ON.
+L_InLedOf:		set	72	; Set the Amiga CIA port bit used by LED OFF.
+L_Sami_install:		set	73	; Install sample interrupt handlers.
+L_Sami_remove:		set	74	; Remove sample handlers and restore saved vectors.
+L_IOOMem:		set	75	; Report out of memory.
+L_IFonc:		set	76	; Report an illegal function call.
+L_WNDef:		set	77	; Report wave not defined.
+L_SNDef:		set	78	; Report sample not defined.
+L_BNSam:		set	79	; Report sample bank not found.
+L_STSho:		set	80	; Report a wave-definition string that is too short.
+L_W0Res:		set	81	; Report an attempt to alter a reserved wave.
+L_MnRes:		set	82	; Report music bank not found.
+L_MNDef:		set	83	; Report music not defined.
+L_FnSamSwapped:		set	84	; Return sample swap state as 1, 0 or -1.
+L_InSamSwap:		set	85	; Queue replacement sample data for selected voices.
+L_InSamStop0:		set	86	; Disable sample DMA and interrupts on all voices.
+L_InSamStop1:		set	87	; Disable sample DMA and interrupts for the voice mask.
+L_InTrackLoad:		set	88	; Load a tracker file into a selected bank.
+L_TrackCheck:		set	89	; Check active tracker bank state on bank changes.
+L_InTrackStop:		set	90	; Stop active tracker playback and selected audio state.
+L_InTrackLoopOn:	set	91	; Set the tracker loop flag.
+; The loop-off token spelling is unusual; parser recognition is unverified.
+L_InTrackLoopOff:	set	92	; Clear the tracker loop flag.
+L_InTrackPlay0:		set	93	; Play tracker data using the default bank.
+L_InTrackPlay1:		set	94	; Play tracker data using a supplied bank.
+L_InTrackPlay2:		set	95	; Start tracker playback; the supplied pattern is unused.
+L_IDError:		set	96	; Report the shared music-extension disk error.
+L_InMouthRead:		set	97	; Request narrator mouth data when the request is available.
+L_InTalkMisc:		set	98	; Set supplied narrator volume and frequency.
+L_InSsave:		set	99	; Write end-minus-start bytes from memory to a file channel.
+L_InMedLoad:		set	100	; Load and relocate a MED module in a selected bank.
+L_MedCheck:		set	101	; Check active MED bank state; name comparison needs review.
+L_InMedStop:		set	102	; Stop active MED playback but retain its saved address.
+L_InMedPlay0:		set	103	; Play MED using the default bank and song.
+L_InMedPlay1:		set	104	; Play MED using a supplied bank and default song.
+L_InMedPlay2:		set	105	; Start MED playback with bank and song parameters.
+L_MedOpen:		set	106	; Open and initialize, or reuse, the external MED player.
+L_InMedMidiOn:		set	107	; Save the MIDI setting for player initialization.
+L_MedClose:		set	108	; Stop and release the MED player and clear saved state.
+L_InMedCont:		set	109	; Resume MED using the retained address when inactive.

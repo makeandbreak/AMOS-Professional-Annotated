@@ -1,0 +1,736 @@
+- Comments
+
+This folder is in https://github.com/AOZ-Studio/AMOS-Professional-Official
+
+This folder does not exist in https://github.com/marc365/AMOS-Professional-365
+
+Seems to contain partial set of source files for AMOSPro and other "stuff".
+
+This folder is not addressed during the top level (in root) build process.
+
+"+" file usage is not following the same logic.
+
+ASSIGNS (folders) being used in many files are none existent so files can not be run.
+
+Contains many binary files so clearly a none cleaned working directory.
+
+Uses command line commands that are not available in AMIGA OS or the repository.
+
+Uses devices like NET: that are not available.
+
+Most likely this is a "as is" raw snapshot of a developers working directory.
+
+- Dbl_Source
+
+Compiler_Dbl.Asc
+
+	List of dialogs and there contents
+
+	main dialog program of the amospro compiler shell
+	...
+
+Tiny_Shell_Dbl.Asc
+
+	List of dialogs and there contents
+
+	main dialog program of the amospro compiler tiny shell
+	...
+
+- Docs
+
+	bugs_&_fun.lzh			Binary
+					Compressed archive
+					Assuming is mail box archive
+					https://www.winzip.com/en/learn/file-formats/lzh/?alid=764021946.1720674948
+	Compiler_250593.FC		Binary
+	Compiler_250593.FC.info		Binary
+	Compiler_260493.Doc		Text file
+					Looks like first pass on integration into AMOS Pro
+					AMOSPro Compiler Documentation
+	Compiler_270593.FC		Binary
+	Compiler_270593.FC.info		Binary
+	Compiler_Discs.Asc		AMOSpro Compiler Disc layout
+					How to use the compiler?
+					The new command line
+	Compiler_Errors.Final		Binary
+	Compiler_Errors.Final.info	Binary
+	Compiler_Foreword.Asc		AMOSPro Compiler Foreword
+	Compiler_install.Doc		Text file
+					Installation
+	Compiler_PPDoc.FC		Binary
+	Compiler_PPDoc.FC.info		Binary
+	Dom_Public_list.Asc		Compilation execution results on some selected applications
+	Fr_Scheurer_list.Asc		François Scheurer, Develier le 30 décembre 1991.
+					Bugs in AMOS Compiler 1.00 and update from 1993
+	Last_Sheddule.FC		Binary
+	Last_Sheddule.FC.info		Binary
+	PCOSReport_260393.Asc		PCos report 26/03/1993
+					A mention of sprite logic implementation on Windows :)
+	Report_260393.asc		AMOSPro Compiler report 26/03/1993
+					Note: 6. List of instructions done & tested
+	Requests_JBB.Asc		Global Bugs report by JBB
+					Mentions bug.AMOS
+	System_disks_list.Asc		Tests of program compilation 
+					Several report sections each on a separate date 
+					
+- Dot_AMOS
+
+	+Version.s
+		Version    MACRO
+		           dc.b "Dev 01-12-1998",0
+		           ENDM
+		VerNumber  equ $200
+
+	AA_Logo			Binary
+	AA_Logo.AMOS		AGA-chipset Title
+	AA_Logo.info		Binary
+
+	Check_CLib		Binary
+	Check_CLib.info		Binary
+
+	Compiler_Install	Binary
+	Compiler_Install.ANOS	AMOS Professional Compiler Installer
+	Compiler_Install.info	Binary
+
+	File_Compare		Binary
+	File_Compare.AMOS	Utility to for comparison of two files
+	File_Compare.info	Binary
+
+	Hunt_String		Binary
+	Hunt_String.AMOS	Hunt for string in a given set of files
+	Hunt_String.info	Binary
+
+	Insert_DBL		Binary
+	Insert_DBL.AMOS		AMOSPro Resource Bank Maker VDev.28 with automatic default resource
+	Insert_DBL.info		Binary
+
+	Install_Banks.Abs	Binary
+
+	Library_Digest		Binary
+	Library_Digest.info	Binary
+
+	Library_Handler		Binary
+	Library_Handler.AMOS	Create the AMOSPro II label table
+				Create the internal routines table for AMOSPro from the library
+	Library_Handler.info	Binary
+
+	Locate_APSystem.AMOS	Locate APSystem 
+				Compiled program to be in the middle of the APSysten folder
+
+	Make_Checklist.AMOS	Create a list of all instructions and "test them"?? 
+
+	Make_Help.AMOS		AMOSPro Help Source file converter
+
+	Make_Linked.AMOS	Create a list of linked routines
+
+	version.amos		Version
+
+- includes
+	
+	AMIGA OS system includes
+
+- JBB_grafics
+
+	1_Turbo.anim		Binary
+	2_Boost.Anim		Binary
+	editor.AMOS4c.iff	Binary
+	editor.WB4c.iff		Binary
+	editor.WB8c.iff		Binary
+	Mouse2.Abk		Binary
+
+- JBB_progs
+
+	AMOSPro_CompilerA_Res_WB.Abk
+	AMOSPro_Compiler_Res_WB.Abk
+	AMOSPro_Compiler_Res_WB2.Abk
+	AMOSPro_Default_Res_secu.Abk
+	AMOSPro_Default_Res_WB.Abk
+	AMOSPro_Editor_Res_WB.Abk
+
+	Hexa_Editor.AMOS	AMOSPro Hexa-Editor Accessory V1.00
+
+- Root
+
+
+(b.o)
+
+	Binary
+
+(Compiler_Config.o)
+	
+	Binary
+
+(Convert.o)
+
+	Binary
+
+(Editor_Config.o)
+
+	Binary
+
+(FSel.o)
+
+	Binary
+
+(Interpreter_Config.o)
+
+	Binary
+
++3d.s
+
+	...
+	; AMOS Professional stuff
+	
+	Version MACRO
+	      	dc.b   "Issue 1.02(AP200)"
+	      	ENDM
+
+	      Include  "+AMOS_Includes.s"
+	...
+
++assigns
+
+	Assign APC_Compiler: 		Work:Masters/Compiler/AMOSPro_Compiler
+	Assign APC_Extras:	 	Work:Masters/Compiler/AMOSPro_Extras
+	Assign APC_Update:	 	Work:Masters/Compiler/AMOSPro_Update
+
+	Assign AMOSPro_Compiler:	Work:AMOS_Pro/Compiler
+	Assign AMOSPro_Accessories:	Work:AMOS_Pro/Accessories
+	Assign AMOSPro_Extras:		Work:AMOS_Pro/Extras
+	Assign AMOSPro_System:		Work:AMOS_Pro
+
++bugs.s
+
+	BUGS AMOSPRO II
+	~~~~~~~~~~~~~~~
+	(*) Editor crashe avec des floats
+
+	...
+
+	BUGS AMOSPRO COMPILER
+	~~~~~~~~~~~~~~~~~~~~~
+	( ) Faire PrgIn avec double 
+	(*) Verifier une garbage dans l'entree d'une procedure
+	...
+
++CLib_Labels.s
+
+	Empty file (only comment lines)
+
++CLib_Size.s
+
+	...
+	Lib_Size		equ	 500
+
++comp.s
+
+	Compiler src
+
+	...
+	dc.b	0,"$VER: 1.36",0
+	...
+
++Compact_Labels.s
+
+	...list of the library functions...
+	
++Compact_Size.s
+
+	...library size...
+
++Compext_Labels.s
+
+	...list of the library functions...
+
++Compext_Size.s
+
+	...library size...
+
++copyall
+
+	+Assigns
+	+CopyCompiler
+	+CopyExtras
+
++copycompiler
+
+	...
+	+Assigns
+
+	Compiler                Note: Does not exist
+
+	Delete APC_Compiler:APSystem/#? ALL
+
+	Copy AMOSPro_System:APSystem/AMOSPro.Lib 		APC_Compiler:APSystem/
+	...	
+
++copyextras
+
+	...
+	+Assigns
+
+	Compiler	Note: Does not exist
+
+	Delete APC_Extras:Compiler_Help/#? ALL
+
+	Copy AMOSPro_System:Interpreter_Config.AMOS		APC_Extras:
+	...
+
++copyfiles
+	
+	Copy APro:APSystem/AMOSPro.Lib Net:Work/AMOS_Pro/APSystem/
+	Copy APro:APSystem/AMOSPro_Compact.Lib Net:Work/AMOS_Pro/APSystem/
+	...
+
++CreateCompiler
+
+	.Key Drv
+	Format drive <Drv> Name AMOSPro_Compiler NOICONS
+	+MakeCompiler <Drv>
+
++CreateExtras
+
+	.Key Drv
+	Format drive <Drv> Name AMOSPro_Extras NOICONS
+	+MakeExtras <Drv>
+
++Debug0.s
+
+	; No debugging!
+	; ~~~~~~~~~~~~~
+	Debug		set	0
+
++Debug1.s
+	
+	; Debugging!
+	; ~~~~~~~~~~
+	Debug		set	1
+
++debug2.s
+
+	; Debugging!
+	; ~~~~~~~~~~
+	Debug		set	2
+
++Debug_2On
+
+
+	; Debugging!
+	; ~~~~~~~~~~
+	Debug		set	2
+
++Debug_On
+
+	
+	; Debugging!
+	; ~~~~~~~~~~
+	Debug		set	2
+
++ILib_Functions.s
+
+	...AMOSPro Internal Library Definition...
+
++ILib_Size.s
+
+	...AMOSPro Internal Library Size...
+
++internal_jumps.s
+
+	...AMOSPro Internal Jump list...
+
++IO_Ports_Labels.s
+
+	...+IO_Ports.s, list of the library functions...
+
++IO_Ports_Size.s
+
+	
+	...+IO_Ports.s, library size...
+
++lequ.s
+
+	...AMOSPro Internal Library functions...
+
++liboffsets.s
+
+	...Amiga library offsets...
+
+	...
+	*
+	* Exec
+			FUNCSTART
+			FUNCDEF	Supervisor
+			FUNCDEF	ExitIntr
+	...
+
++lib_Labels.s
+
+	...list of the library functions...
+
++lib_size.s
+
+	...AMOSPro Main Library Size...
+
++Lib_Title.s
+
+	; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+	; 					
+	; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+		Lib_Def
+	; - - - - - - - - - - - - -
+
++MakeCompiler
+
+	.Key Drv
+	Format drive <Drv> Name AMOSPro_Compiler NOICONS QUICK
+	Install <Drv>
+	Copy APC_Compiler: <Drv> ALL
+
++MakeExtras
+
+	.Key Drv
+	Format drive <Drv> Name AMOSPro_Extras NOICONS QUICK
+	Copy APC_Extras: <Drv> ALL
+
++music.s_Labels.s
+
+	...+music.s, list of the library functions...
+
++music.s_Size.s
+
+	...
+	Lib_Size		equ	 113
+
++music_Labels.s
+
+	...+Music.s, list of the library functions...
+
++music_Size.s
+	
+	...+Music.s, library size...
+
++pro2.s
+
+	...LIBRARIES + EXTENSIONS CHARGE...
+
++Request_Labels.s
+
+	...+Request.s, list of the library functions...
+
++Request_Size.s
+
+	...+Request.s, library size...
+
++Token.s
+
+	Tokenisation
+
++Toktab_Verif.Bin
+
+	Binary
+
++Toktab_Verif.s
+
+	Binary
+
++w.s.auts.info
+
+	Binary
+
+a3d
+
+	Genim2 +3d.s -oAPro:APSystem/AMOSPro_3d.Lib -c
+
+acompd
+
+	Genam FROM "+APComp.s" TO "AP2:APCmp" -d
+	Copy APCmp To APro:APSystem
+	Copy APCmp to C:APCmp
+
+adebug.prefs
+
+	Binary
+
+adebug.var
+
+	...
+	;**********************
+	;	EXEC
+	;**********************
+	Execbase,la={4.w}
+
+	; STRUCTURE Execbase
+
+	SoftVer,la=Execbase+$22
+	LowMemChkSum,la=Execbase+$24
+	...
+
+adefaultdbl
+
+	Genam +Default_DBL.s TO "(Default_DBL.o)"
+	GetChunk (Default_DBL.o) Default_DBL.Bin
+	Insert_DBL APro:APSystem/AMOSPro_Default_Resource.Abk Default_DBL.Bin 2
+
+aeditdbl
+
+	Genam +Editor_DBL.s TO "(Editor_DBL.o)"
+	GetChunk (Editor_DBL.o) Editor_DBL.Bin
+	Insert_DBL APro:APSystem/AMOSPro_Editor_Resource.Abk Editor_DBL.Bin 2
+
+alib2
+
+	Genam FROM +lib.s TO APro:APSystem/AMOSPro.Lib
+
+AMOSProDrip
+
+	Flush		
+	Drip
+	AMOSPro
+	Flush
+	Drip
+
+AP2
+
+	Binary
+
+APCmp
+
+	Binary
+
+aprod
+
+	Genam FROM +b.s TO AP2 -d
+	Copy AP2 TO APro:AMOSPro
+
+Bug.AMOS
+
+	AMOSPro Basic program
+	
+	Looks like a program provided to analyze a edit bug 
+
+Bug.Anim
+
+	Binary
+
+Bug.Anim.info
+
+	Binary
+
+c3d.lib
+
+	Binary
+
+Compiler
+
+	Copy Compiler_Editor_Config APro:APSystem/AMOSPro_Editor_Config
+	Copy Compiler_Interpreter_Config s:AMOSPro_Interpreter_Config
+
+Compiler_Editor_Config
+
+	Binary
+
+Compiler_Interpreter_Config
+
+	Binary
+
+ddrip
+
+	Flush
+	Drip
+
+debug0
+
+	Copy +Debug0.s +Debug.s
+	Delete +Debug_On
+	Delete +Debug_2On
+
+debug1
+
+	Copy +Debug1.s +Debug.s
+	Copy +Debug1.s +Debug_On
+	Delete +Debug_2On
+
+debug2
+
+	Copy +Debug2.s +Debug.s
+	Copy +Debug2.s +Debug_On
+	Copy +Debug2.s +Debug_2On
+
+defaultdbl
+
+	Genim2 |Default_DBL.s -o(Default_DBL.o)
+	GetChunk (Default_DBL.o) Default_DBL.Bin
+	AMOSPro -w Insert_DBL.AMOS APSystem/AMOSPro_Default_Resource.Abk Default_DBL.Bin 2
+
+Default_DBL.Bin
+
+	Binary
+
+Default_Editor_Config
+
+	Binary
+
+Default_Interpreter_Config
+
+	Binary
+
+dir_clone
+
+	Binary
+
+dir_clone.amos
+
+	AMOSPro Basic program
+
+	Utility to clone directories
+
+EComp.Asc
+
+	AMOSPro Basic program as a ASCII dump 
+
+editdbl
+
+	Genim2 |Editor_DBL.s -o(Editor_DBL.o)
+	GetChunk (Editor_DBL.o) Editor_DBL.Bin	
+	AMOSPro -w Insert_DBL.AMOS APSystem/AMOSPro_Editor_Resource.Abk Editor_DBL.Bin 2
+
+Editor_DBL.Bin
+
+	Binary
+
+enf
+
+	newcli
+	Enforcer
+	Sushi
+
+Francois
+
+	Copy Francois_Editor_Config APro:APSystem/AMOSPro_Editor_Config
+	Copy Francois_Interpreter_Config s:AMOSPro_Interpreter_Config
+
+Francois_Editor_Config
+
+	Binary
+
+Francois_Interpreter_Config
+
+	Binary
+
+GenAm.opts
+
+	incdir :Devpac/Include,:Devpac/Examples,Include2.0:Include
+	debug
+	hcln
+
+GenAm2
+
+	Binary
+
+GetChunk.info
+
+	Binary
+
+Icons.Abk
+
+	Binary
+
+includes.info
+
+	Binary
+
+info.abk
+
+	Binary
+
+Instruction_List.Asc
+
+	' ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	' AMOSPro II 710 instructions le 14-04-1993 10:47:02
+	' 99 % Termine...
+	'
+	' ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	AF i include
+	OK = abs
+	OK = acos
+	...
+
+Library_handler
+
+	Binary
+
+lrout
+
+	Make_Linked
+	Ed Ram:Linked_Routines.Asc
+
+make_linked
+
+	Binary
+
+MergeDBL
+
+	AMOSPro -w Insert_DBL.AMOS APSystem/AMOSPro_Editor_Resource.Abk Editor_DBL.Bin 2
+	AMOSPro -w Insert_DBL.AMOS APSystem/AMOSPro_Default_Resource.Abk Default_DBL.Bin 2
+
+monam2.inf
+
+	Binary
+
+Object_Pics.Abk
+
+	Binary
+
+parnetcopy
+
+	Copy APro:APSystem/AMOSPro.Lib Net:Work/AMOS_Pro/APSystem/
+	Copy APro:APSystem/AMOSPro_Compact.Lib Net:Work/AMOS_Pro/APSystem/
+	Copy APro:APSystem/AMOSPro_Request.Lib Net:Work/AMOS_Pro/APSystem/
+	Copy APro:APSystem/AMOSPro_Music.Lib Net:Work/AMOS_Pro/APSystem/
+	Copy APro:APSystem/AMOSPro_IOPorts.Lib Net:Work/AMOS_Pro/APSystem/
+	Copy APro:APSystem/AMOSPro_Editor Net:Work/AMOS_Pro/APSystem/
+	Copy APro:APSystem/AMOSPro_Monitor Net:Work/AMOS_Pro/APSystem/
+	Copy APro:AMOSPro Net:Work/AMOS_Pro/
+
+	Copy APro:APSystem/AMOSPro_Compiler.Lib Net:Work/AMOS_Pro/APSystem/
+	Copy APro:APSystem/Compiler.Lib Net:Work/AMOS_Pro/APSystem/
+	Copy APro:APSystem/APCmp Net:Work/AMOS_Pro/APSystem/
+	Copy APro:APSystem/APCmp Net:Sys/C/
+	Copy APro:APSystem/Header_CLI.Lib Net:Work/AMOS_Pro/APSystem/
+	Copy APro:APSystem/Header_Backstart.Lib Net:Work/AMOS_Pro/APSystem/
+	Copy APro:APSystem/Header_AMOS.AMOS Net:Work/AMOS_Pro/APSystem/
+
+	Copy S:AMOSPro_Interpreter_Config Net:Sys/s/
+	Copy S:AMOSPro_Compiler_Config Net:Sys/s/
+
+ReOrg.prefs
+
+	Binary
+
+secu
+
+	...
+	IF EXISTS AP2:Securite/AP2_0.Lha
+		Copy AP2:Securite/AP2_0.Lha To AP2:Securite/AP2_1.Lha
+	ENDIF
+
+	Lha u AP2:Securite/AP2_0.Lha +#?.s 
+
+	AMOSPro -W Work:Utiles/Dir_Clone.AMOS Work:AMOS.s/Pro2/ IDH0:Work/AMOS.s/Pro2/
+
+squash.amos
+
+	AMOSPro Basic program
+
+	Utility to compress a program file
+
+unfrancois
+
+	Copy Default_Editor_Config APro:APSystem/AMOSPro_Editor_Config
+	Copy Default_Interpreter_Config s:AMOSPro_Interpreter_Config
+
+Version.info
+
+	Binary
+
+

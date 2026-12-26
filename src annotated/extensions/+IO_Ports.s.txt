@@ -1,0 +1,1446 @@
+
+;---------------------------------------------------------------------
+;    **   **   **  ***   ***   ****     **    ***  **  ****
+;   ****  *** *** ** ** **     ** **   ****  **    ** **  **
+;  **  ** ** * ** ** **  ***   *****  **  **  ***  ** **
+;  ****** **   ** ** **    **  **  ** ******    ** ** **
+;  **  ** **   ** ** ** *  **  **  ** **  ** *  ** ** **  **
+;  **  ** **   **  ***   ***   *****  **  **  ***  **  ****
+;---------------------------------------------------------------------
+; Serial / Parallel / Printer extension source code
+; By Fran�ois Lionet
+; AMOS, AMOSPro, AMOS Compiler (c) Europress Software 1990-1992
+; To be used with AMOSPro V2.0 and over
+;---------------------------------------------------------------------
+;
+;  Published under the MIT Licence
+;
+;  Copyright (c) 1992 Europress Software
+;  Copyright (c) 2020 Francois Lionet
+;
+;  Permission is hereby granted, free of charge, to any person
+;  obtaining a copy of this software and associated documentation
+;  files (the "Software"), to deal in the Software without
+;  restriction, including without limitation the rights to use,
+;  copy, modify, merge, publish, distribute, sublicense, and/or
+;  sell copies of the Software, and to permit persons to whom the
+;  Software is furnished to do so, subject to the following
+;  conditions:
+;
+;  The above copyright notice and this permission notice shall be
+;  included in all copies or substantial portions of the Software.
+;
+;  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+;  EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+;  OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+;  NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+;  HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+;  WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+;  ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR
+;  THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+;
+;---------------------------------------------------------------------
+;
+; Please refer to the _Music.s file for more informations...
+;
+;---------------------------------------------------------------------
+
+ExtNb		equ	6-1		; Zero-based extension index 5: configured slot 6.
+
+;		AMIGA's includes
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+		INCDIR		"includes/"		; Set the Amiga include search directory.
+		INCLUDE		"Exec/Types.I"		; Exec basic types.
+		INCLUDE		"Exec/Exec.I"		; Exec structures and definitions.
+		INCLUDE 	"Devices/Serial.I"	; Serial device definitions.
+		INCLUDE		"Devices/PrtBase.I"	; Printer device base definitions.
+		INCLUDE		"Devices/Printer.I"	; Printer device definitions.
+		INCLUDE		"Devices/PrtGfx.I"	; Printer graphics definitions.
+		INCLUDE		"Devices/Parallel.I"	; Parallel device definitions.
+
+;---------------------------------------------------------------------
+;		Include the files automatically calculated by
+;		Library_Digest.AMOS
+;---------------------------------------------------------------------
+; Only the size and label includes are generated from this source; the
+; Windows build uses Library_Digest.py. The other includes are shared.
+ 		Include	"+AMOS_Includes.s"	; AMOS definitions and macros.
+		Include	"+Version.s"		; Shared version definitions.
+		Include	"+IO_Ports_Size.s"	; Generated library routine count.
+		Include	"+IO_Ports_Labels.s"	; Generated routine identifiers.
+
+; 		Number of serial channels allowed
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+NSerial		equ	4		; Four logical serial channels.
+
+
+; IOCold installs the extension data base at ExtAdr[index * 16].
+; Dlea takes a DT-relative label and a destination register; Dload takes
+; only a destination register. Dlea adds the label offset as a word.
+Dlea		MACRO
+		move.l	ExtAdr+ExtNb*16(a5),\2	; Load the extension data base.
+		add.w	#\1-DT,\2		; Add the requested label's offset.
+		ENDM
+Dload		MACRO
+		move.l	ExtAdr+ExtNb*16(a5),\1	; Load the extension data base.
+		ENDM
+
+
+; Section lengths consumed by the AMOS and compiler library loaders.
+Start		dc.l	C_Tk-C_Off	; Routine-size table length.
+		dc.l	C_Lib-C_Tk	; Token-table length.
+		dc.l	C_Title-C_Lib	; Library routines and data length.
+		dc.l	C_End-C_Title	; Title and trailing data length.
+		dc.w	0		; Does not set the compiler's always-initialize flag.
+		dc.b	"AP20"		; AMOSPro 2.0 library-format identifier.
+
+;---------------------------------------------------------------------
+;		Creates the pointers to functions
+;---------------------------------------------------------------------
+; MC emits routine lengths in words, not pointers. The loader uses the
+; lengths to construct routine addresses; Lib_Size is generated.
+		MCInit			; Macro: initialize the label counters.
+C_Off					; Start of the routine-size table.
+		REPT	Lib_Size	; Generate one entry per routine.
+		MC			; Macro: emit the next routine length divided by two.
+		ENDR			; End the repeated macro invocations.
+
+;---------------------------------------------------------------------
+;		TOKEN TABLE
+;---------------------------------------------------------------------
+; Entries pair instruction and function routine IDs; L_Nul means no handler.
+; I denotes an instruction; 0 and 2 denote integer and string types.
+; The first type is the instruction/result type, followed by parameter types.
+; The final name byte has bit 7 set. ! marks a name for reuse and $80
+; reuses it; -2 introduces another form and -1 ends the forms for a name.
+; TOKEN_START and TOKEN_END are source markers for Library_Digest.
+;		TOKEN_START
+
+C_Tk					; Start of the token table.
+		dc.w 	1,0		; Required initial entry.
+		dc.b 	$80,-1		; Empty encoded name and definition terminator.
+		dc.w	L_InSerialOpen2,L_Nul	; SERIAL OPEN: two integer parameters.
+		dc.b	"!serial ope","n"+$80,"I0,0",-2
+		dc.w	L_InSerialOpen5,L_Nul	; SERIAL OPEN: five integer parameters.
+		dc.b	$80,"I0,0,0,0,0",-1
+		dc.w	L_InSerialClose0,L_Nul	; SERIAL CLOSE: no parameter.
+		dc.b	"!serial clos","e"+$80,"I",-2
+		dc.w	L_InSerialClose1,L_Nul	; SERIAL CLOSE: one integer parameter.
+		dc.b	$80,"I0",-1
+		dc.w	L_InSerialSpeed,L_Nul	; SERIAL SPEED: two integer parameters.
+		dc.b	"serial spee","d"+$80,"I0,0",-1
+		dc.w	L_Nul,L_FnSerialCheck	; SERIAL CHECK: integer function of one integer.
+		dc.b	"serial chec","k"+$80,"00",-1
+		dc.w 	L_InSerialSend,L_Nul	; SERIAL SEND: integer and string parameters.
+		dc.b	"serial sen","d"+$80,"I0,2",-1
+		dc.w 	L_InSerialSpeed,L_Nul	; Duplicate SERIAL SPEED entry, as in the source.
+		dc.b	"serial spee","d"+$80,"I0,0",-1
+		dc.w 	L_InSerialBits,L_Nul	; SERIAL BITS: three integer parameters.
+		dc.b	"serial bit","s"+$80,"I0,0,0",-1
+		dc.w 	L_InSerialX,L_Nul	; SERIAL X: two integer parameters.
+		dc.b	"serial ","x"+$80,"I0,0",-1
+		dc.w 	L_InSerialBuf,L_Nul	; SERIAL BUF: two integer parameters.
+		dc.b	"serial bu","f"+$80,"I0,0",-1
+		dc.w 	L_InSerialParity,L_Nul	; SERIAL PARITY: two integer parameters.
+		dc.b	"serial parit","y"+$80,"I0,0",-1
+		dc.w	L_Nul,L_FnSerialGet	; SERIAL GET: integer function of one integer.
+		dc.b	"serial ge","t"+$80,"00",-1
+		dc.w	L_Nul,L_FnSerialInput	; SERIAL INPUT$: string function of one integer.
+		dc.b	"serial input","$"+$80,"20",-1
+		dc.w	L_InSerialFast,L_Nul	; SERIAL FAST: one integer parameter.
+		dc.b	"serial fas","t"+$80,"I0",-1
+		dc.w	L_InSerialSlow,L_Nul	; SERIAL SLOW: one integer parameter.
+		dc.b	"serial slo","w"+$80,"I0",-1
+		dc.w	L_Nul,L_FnSerialError	; SERIAL ERROR: integer function of one integer.
+		dc.b	"serial erro","r"+$80,"00",-1
+		dc.w	L_InSerialOut,L_Nul	; SERIAL OUT: three integer parameters.
+		dc.b	"serial ou","t"+$80,"I0,0,0",-1
+		dc.w	L_Nul,L_FnSerialStatus	; SERIAL STATUS: integer function of one integer.
+		dc.b	"serial statu","s"+$80,"00",-1
+		dc.w	L_Nul,L_FnSerialBase	; SERIAL BASE: integer function of one integer.
+		dc.b	"serial bas","e"+$80,"00",-1
+		dc.w	L_InSerialAbort,L_Nul	; SERIAL ABORT: one integer parameter.
+		dc.b	"serial abor","t"+$80,"I0",-1
+
+; Printer commands
+; ~~~~~~~~~~~~~~~~
+		dc.w   	L_InPrinterOpen,L_Nul	; PRINTER OPEN: no parameters.
+		dc.b	"printer ope","n"+$80,"I",-1
+		dc.w	L_InPrinterClose,L_Nul	; PRINTER CLOSE: no parameters.
+		dc.b	"printer clos","e"+$80,"I",-1
+		dc.w	L_InPrinterSend,L_Nul	; PRINTER SEND: one string parameter.
+		dc.b	"printer sen","d"+$80,"I2",-1
+		dc.w	L_InPrinterOut,L_Nul	; PRINTER OUT: two integer parameters.
+		dc.b	"printer ou","t"+$80,"I0,0",-1
+; In the parameter encoding below, t denotes the TO separator.
+		dc.w	L_InPrinterDump0,L_Nul	; PRINTER DUMP: no parameters.
+		dc.b	"!printer dum","p"+$80,"I",-2
+		dc.w	L_InPrinterDump4,L_Nul	; Four integers, with TO after the second.
+		dc.b	$80,"I0,0t0,0",-2
+		dc.w	L_InPrinterDump7,L_Nul	; Seven integers, with TO after the second.
+		dc.b	$80,"I0,0t0,0,0,0,0",-1
+		dc.w	L_InPrinterAbort,L_Nul	; PRINTER ABORT: no parameters.
+		dc.b	"printer abor","t"+$80,"I",-1
+		dc.w	L_Nul,L_FnPrinterCheck	; PRINTER CHECK: integer function, no parameters.
+		dc.b 	"printer chec","k"+$80,"0",-1
+		dc.w	L_Nul,L_FnPrinterOnline	; PRINTER ONLINE: integer function, no parameters.
+		dc.b	"printer onlin","e"+$80,"0",-1
+		dc.w	L_Nul,L_FnPrinterBase	; PRINTER BASE: integer function, no parameters.
+		dc.b	"printer bas","e"+$80,"0",-1
+		dc.w	L_Nul,L_FnPrinterError	; PRINTER ERROR: integer function, no parameters.
+		dc.b	"printer erro","r"+$80,"0",-1
+
+; Parallel commands
+; ~~~~~~~~~~~~~~~~~
+		dc.w   	L_InParallelOpen,L_Nul	; PARALLEL OPEN: no parameters.
+		dc.b	"parallel ope","n"+$80,"I",-1
+		dc.w	L_InParallelClose,L_Nul	; PARALLEL CLOSE: no parameters.
+		dc.b	"parallel clos","e"+$80,"I",-1
+		dc.w	L_InParallelSend,L_Nul	; PARALLEL SEND: one string parameter.
+		dc.b	"parallel sen","d"+$80,"I2",-1
+		dc.w	L_InParallelOut,L_Nul	; PARALLEL OUT: two integer parameters.
+		dc.b	"parallel ou","t"+$80,"I0,0",-1
+		dc.w	L_InParallelAbort,L_Nul	; PARALLEL ABORT: no parameters.
+		dc.b	"parallel abor","t"+$80,"I",-1
+		dc.w	L_Nul,L_FnParallelCheck	; PARALLEL CHECK: integer function, no parameters.
+		dc.b 	"parallel chec","k"+$80,"0",-1
+		dc.w	L_Nul,L_FnParallelStatus	; PARALLEL STATUS: integer function, no parameters.
+		dc.b	"parallel statu","s"+$80,"0",-1
+		dc.w	L_Nul,L_FnParallelBase	; PARALLEL BASE: integer function, no parameters.
+		dc.b	"parallel bas","e"+$80,"0",-1
+		dc.w	L_Nul,L_FnParallelError	; PARALLEL ERROR: integer function, no parameters.
+		dc.b	"parallel erro","r"+$80,"0",-1
+		dc.w	L_Nul,L_FnParallelInput1	; PARALLEL INPUT$: one integer parameter.
+		dc.b	"!parallel input","$"+$80,"20",-2
+		dc.w	L_Nul,L_FnParallelInput2	; PARALLEL INPUT$: two integer parameters.
+		dc.b	$80,"20,0",-2
+; The final form also ends with -2, normally indicating another form.
+; It is followed by the table terminator; the effect is not established here.
+;		TOKEN_END
+		dc.w 	0			; End-of-table word.
+		dc.l	0			Important! Required trailing zero longword.
+
+
+;---------------------------------------------------------------------
+	Lib_Ini	0			; Macro: initialize the library routine counter to zero.
+;---------------------------------------------------------------------
+
+C_Lib					; Start of the library routine section.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 	COLD START
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; D1.L must contain "APex"; A5 addresses the shared AMOS data area.
+; Success registers the data base and two callbacks in extension slot 5,
+; then returns D0=5 and D1.W=VerNumber ($0200 in +Version.s).
+; SerDef falls through to SerEnd, so both callbacks enter the same cleanup.
+; A signature mismatch returns D0=-1 and A0=0 without registering them.
+	Lib_Def	IOCold			; Macro: define routine 0 and advance the counter.
+; - - - - - - - - - - - - -
+	cmp.l	#"APex",d1		Version 1.10 or over? Check the caller signature.
+	bne.s	BadVer			; Reject a mismatch using the comparison's condition codes.
+	movem.l	a3-a6,-(sp)		; Save A3-A6 on the stack.
+	lea	DT(pc),a3		; Address the extension's data zone.
+	move.l	a3,ExtAdr+ExtNb*16(a5)	; Store its base at offset 0 of the slot.
+	lea	SerDef(pc),a0		; Address the screen-reset callback.
+	move.l	a0,ExtAdr+ExtNb*16+4(a5)	; Register it at offset 4.
+	lea	SerEnd(pc),a0		; Address the quit callback.
+	move.l	a0,ExtAdr+ExtNb*16+8(a5)	; Register it at offset 8.
+	movem.l	(sp)+,a3-a6		; Restore A3-A6.
+	moveq	#ExtNb,d0		* NO ERRORS; return zero-based extension index 5.
+	move.w	#VerNumber,d1		* Current version; return the version in D1.W.
+	rts				; Return to the library initializer.
+; In case this extension is runned on AMOSPro V1.00
+BadVer	moveq	#-1,d0			* Bad version number; report failure.
+	sub.l	a0,a0			; Clear A0; no error-message pointer is returned.
+	rts				; Return to the library initializer.
+
+;	SCREEN RESET (called by AMOSPro)
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; SerDef and SerEnd share the same entry point: both close the devices.
+; This path calls Dev.CloseA2 directly, not InPrinterClose, which also
+; attempts to restore the saved printer requester. Runtime impact is unverified.
+SerDef					; Screen-reset callback falls through to SerEnd.
+;	QUIT (called by AMOSPro)
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+SerEnd	Rbsr	L_InSerialClose0	; Macro: close all four serial channel records.
+	Dlea	PrinterIO,a2		; Macro: address the printer device record.
+	Rjsr	L_Dev.CloseA2		; Macro: close the device and release its I/O resources.
+	Dlea	ParallelIO,a2		; Macro: address the parallel device record.
+	Rjsr	L_Dev.CloseA2		; Macro: close the device and release its I/O resources.
+	rts				; Return to the callback caller.
+
+*************** Data zone
+; Device records are 12 bytes each: request pointer, message-port pointer,
+; and status storage. Dev.CloseA2 tests the open flag at byte offset 8.
+DT					; Base registered by IOCold.
+SerialIO	ds.l	3*NSerial	Serial IO Port; four device records.
+PrinterIO	ds.l	3		Printer IO Port; one device record.
+ParallelIO	ds.l	3		Parallel IO Port; one device record.
+BufIn		dc.l	0		; Storage used for a one-byte SERIAL GET.
+Prt_Query	dc.l	0		Espace pour informations / Space for information; printer query result.
+Prt_Request	dc.l	0		Ancien requester / Previous requester; saved requester value.
+
+; Screen Dump
+; ~~~~~~~~~~~
+; GetScr fills screen dimensions, view modes, depth and ScreenBase.
+; screen, vPort, rPort, oldCtable, temp1 and temp2 have no other references
+; in this source; their intended use is not established.
+width:		dc.w	0		; Current screen width.
+height:		dc.w	0		; Current screen height.
+viewModes	dc.w	0		; Selected screen mode bits for the printer request.
+depth:		dc.w	0		; Current screen plane count.
+screen		dc.l	0		; Reserved longword.
+vPort		dc.l	0		; Reserved longword.
+rPort		dc.l	0		; Reserved longword.
+colourmap	dc.l	0		; Temporary colour-map pointer for the dump.
+oldCtable	dc.l	0		; Reserved longword.
+special		dc.w	$84		; Printer dump special flags; initialized to $84.
+srcX		dc.w	0		; Source rectangle X coordinate.
+srcY		dc.w	0		; Source rectangle Y coordinate.
+pwidth		dc.w	0		; Source rectangle width after preparation.
+pheight		dc.w	0		; Source rectangle height after preparation.
+temp1		dc.w	0		; Reserved word.
+temp2		dc.w	0		; Reserved word.
+destCols	dc.l	0		; Printer dump destination-column value.
+destRows	dc.l	0		; Printer dump destination-row value.
+ScreenBase:	dc.l 	0		; Current AMOS screen descriptor pointer.
+
+; Nom des devices / Device names
+; ~~~~~~~~~~~~~~~
+; NUL-terminated names passed to the shared device-opening helper.
+SerName		dc.b	"serial.device",0	; Serial device.
+PrtName		dc.b	"printer.device",0	; Printer device.
+ParName		dc.b	"parallel.device",0	; Parallel device.
+		even				; Align the following code to an even address.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 	Leave one empty routine here!
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+	Lib_Empty			; Macro: reserve an empty numbered routine slot.
+; - - - - - - - - - - - - -
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	SERIAL OPEN logicnumber,physicnumber[,shared,xdisabled,7wires]
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; A3 is the AMOS parameter stack; D3 initially holds the last argument.
+; GetSerial accepts logical channels 0-3 and returns their record in A2.
+; The two-argument form supplies zero for all three optional parameters.
+; The source's xdisabled argument is inverted when constructing the
+; SERB_XDISABLED flag: zero sets the flag, nonzero clears it.
+; After opening, nonzero physical units get the Minitel settings below.
+; Stpar reports SETPARAMS errors; this path does not explicitly close the
+; already opened device if that later command fails.
+	Lib_Par	InSerialOpen2		; Macro: define the two-argument entry.
+; - - - - - - - - - - - - -
+	move.l	d3,-(a3)		; Push the physical unit argument.
+	moveq	#0,d3			; Set the optional defaults to zero.
+	move.l	d3,-(a3)		; Push shared=0.
+	move.l	d3,-(a3)		; Push xdisabled=0; D3 supplies 7wires=0.
+	Rbra	L_InSerialOpen5		; Macro: branch to the shared five-argument entry.
+; - - - - - - - - - - - - -
+	Lib_Par	InSerialOpen5		; Macro: define the five-argument entry.
+; - - - - - - - - - - - - -
+	move.l	d3,-(a3)		; Push the 7wires argument.
+	move.l	16(a3),d0		; Load the logical channel number.
+	Rbsr	L_GetSerial		; Macro: validate the channel and return its record in A2.
+; Opening parameters
+; Dev.Open interprets D5's high word as an IORequest byte offset and its
+; low byte as the value to write there before opening the device.
+	move.w	#IO_SERFLAGS,d5		; Load the serial-flags field offset.
+	swap	d5			; Move the offset into D5's high word.
+	clr.w	d5			; Start with no flags in the low word.
+	tst.l	(a3)+			; Test and pop 7wires.
+	beq.s	SerOpA			; Zero: leave the seven-wire flag clear.
+	bset	#SERB_7WIRE,d5		; Nonzero: enable seven-wire protocol.
+SerOpA	bset	#SERB_XDISABLED,d5	; Initially disable XON/XOFF.
+	tst.l	(a3)+			; Test and pop xdisabled.
+	beq.s	SerOpB			; Zero: keep XON/XOFF disabled.
+	bclr	#SERB_XDISABLED,d5	; Nonzero: clear the disabled flag.
+SerOpB  tst.l	(a3)+			; Test and pop shared.
+	beq.s	SerOpC			; Zero: retain exclusive access.
+	bset	#SERB_SHARED,d5		; Nonzero: request shared access.
+SerOpC	Dlea	SerName,a0		; Macro: address "serial.device".
+	moveq	#IOEXTSER_SIZE,d0	; Request an extended serial IORequest.
+	move.l	(a3),d1			; Pass the physical unit number.
+	moveq	#0,d2			; Pass zero OpenDevice flags.
+	move.w	#145,d3			; Set the first device-error message number.
+	moveq	#16,d4			; Set the number of device-error messages.
+	Rjsr	L_Dev.Open		; Macro: create resources and open the device.
+	move.l	(a3)+,d0		; Pop and test the physical unit number.
+	addq.l	#4,a3			; Discard logical channel; address-register ADDQ preserves flags.
+	beq.s	.PaSet			; Unit zero: keep device-provided settings.
+* If NOT user-serial (#0),
+* default settings for French MINITEL: 1200/7/1 Stop/EVEN parity
+	move.l	(a2),a1			; Load the opened IORequest.
+	move.l	#1200,IO_BAUD(a1)	; Set 1200 baud.
+	move.b	#7,IO_READLEN(a1)	; Set seven data bits for reading.
+	move.b	#7,IO_WRITELEN(a1)	; Set seven data bits for writing.
+	move.b	#1,IO_STOPBITS(a1)	; Set one stop bit.
+	bset	#SERB_XDISABLED,IO_SERFLAGS(a1)	; Disable XON/XOFF regardless of the argument.
+	bset	#SERB_PARTY_ON,IO_SERFLAGS(a1)	; Enable parity.
+	bclr	#SERB_PARTY_ODD,IO_SERFLAGS(a1)	; Select even rather than odd parity.
+	bclr	#SEXTB_MSPON,IO_EXTFLAGS+3(a1)	; Select odd/even rather than mark/space parity.
+	bclr	#SEXTB_MARK,IO_EXTFLAGS+3(a1)	; Clear the mark-parity flag.
+* Call the device at least once
+.PaSet	move.l	(a2),a1		; Load the opened IORequest.
+	Rbra	L_Stpar			; Macro: apply settings through synchronous SETPARAMS.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	Serclose [N]
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; The one-argument form uses logical channel D3; the other closes all four.
+; Dev.CloseA2 aborts/waits when needed and releases the device resources.
+	Lib_Par	InSerialClose1		; Macro: define the one-argument entry.
+; - - - - - - - - - - - - -
+	move.l	d3,d0			; Pass the logical channel number.
+	Rbsr	L_GetSerial		; Macro: validate it and return its record in A2.
+	Rjmp	L_Dev.CloseA2		; Macro: close and release that record's resources.
+; - - - - - - - - - - - - -
+	Lib_Par	InSerialClose0		; Macro: define the no-argument entry.
+; - - - - - - - - - - - - -
+	Dlea	SerialIO,a2		; Macro: address the first serial record.
+	moveq	#NSerial-1,d2		; Initialize the four-record DBRA countdown.
+.Loop	Rjsr	L_Dev.CloseA2		; Macro: close and release this record's resources.
+	lea	12(a2),a2		; Advance to the next 12-byte record.
+	dbra	d2,.Loop		; Repeat for the remaining records.
+	rts				; Return after visiting all four records.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	Serial Send ser,A$
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; D3 points to the AMOS string, whose first word is its byte length;
+; A3 supplies the logical channel. Empty strings raise an error.
+; The request points directly to the string data; SendIO is asynchronous.
+; Buffer lifetime must therefore be considered; it is not established here.
+; IO_LENGTH and IO_DATA are replaced before Dev.SendIO waits for any previous
+; asynchronous request on the same record; the runtime effect is unverified.
+	Lib_Par	InSerialSend		; Macro: define the SERIAL SEND entry.
+; - - - - - - - - - - - - -
+	move.l	d3,d2			; Preserve the string pointer in D2.
+	move.l	(a3)+,d0		; Pop the logical channel number.
+	Rbsr	L_GetSerA1		; Macro: validate the channel and return its IORequest in A1.
+	move.l	d2,a0			; Address the length-prefixed string.
+	moveq	#0,d0			; Clear D0 before loading the word length.
+	move.w	(a0)+,d0		; Load the length and advance A0 to the string bytes.
+	Rbeq	L_IOFonc		; Macro: reject a zero-length string.
+	move.l	d0,IO_LENGTH(a1)	; Set the number of bytes to write.
+	move.l	a0,IO_DATA(a1)		; Point directly to the string bytes.
+	moveq	#CMD_WRITE,d0		; Select the device write command.
+	Rjmp	L_Dev.SendIO		; Macro: start the asynchronous request.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	Serial Out ser,address,length
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; D3 supplies the signed length; A3 supplies address then logical channel.
+; The address is passed directly to asynchronous device I/O without a local
+; address or buffer-lifetime check. Its safe Windows equivalent is deferred.
+; The request fields are written before Dev.SendIO waits for any previous
+; asynchronous request on the same record; the runtime effect is unverified.
+	Lib_Par	InSerialOut		; Macro: define the SERIAL OUT entry.
+; - - - - - - - - - - - - -
+	move.l	d3,d2			; Save the length and set condition codes.
+	Rbmi	L_IOFonc		; Macro: reject a negative length.
+	Rbeq	L_IOFonc		; Macro: reject a zero length.
+	move.l	(a3)+,d1		; Pop the source address.
+	move.l	(a3)+,d0		; Pop the logical channel number.
+	Rbsr	L_GetSerA1		; Macro: validate the channel and return its IORequest.
+	move.l	d1,IO_DATA(a1)		; Pass the source address to the request.
+	move.l	d2,IO_LENGTH(a1)	; Set the number of bytes to write.
+	moveq	#CMD_WRITE,d0		; Select the device write command.
+	Rjmp	L_Dev.SendIO		; Macro: start the asynchronous request.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	=Serial Get(ser)
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; D3 supplies the logical channel. A successful query with no available
+; bytes returns -1; otherwise a synchronous one-byte read returns 0-255.
+; Device errors are reported by Dev.DoIO; the read count is not rechecked.
+	Lib_Par	FnSerialGet		; Macro: define the SERIAL GET function.
+; - - - - - - - - - - - - -
+	move.l	d3,d0			; Pass the logical channel.
+	Rbsr	L_GetSerA1		; Macro: validate the channel and return its IORequest.
+	move.w	#SDCMD_QUERY,d0		; Select the serial-device query.
+	Rjsr	L_Dev.DoIO		; Macro: run the query synchronously.
+	moveq	#-1,d3			; Default to no byte available.
+	move.l	IO_ACTUAL(a1),d0	; Load the query's available-byte count.
+	beq.s	.SerINo			; Zero: return -1 without reading.
+	Dlea	BufIn,a0		; Macro: address the shared input buffer.
+	move.l	a0,IO_DATA(a1)		; Point the request to that buffer.
+	move.l	#1,IO_LENGTH(a1)	; Request one byte.
+	moveq	#CMD_READ,d0		; Select the device read command.
+	Rjsr	L_Dev.DoIO		; Macro: perform the read synchronously.
+	moveq	#0,d3			; Clear the integer result.
+	Dlea	BufIn,a0		; Macro: address the input buffer.
+	move.b	(a0),d3			; Copy the byte as an unsigned integer.
+.SerINo	Ret_Int				; Macro: return the integer result in D3.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	=Serial Input$(Ser)
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; D3 supplies the logical channel. Query the available-byte count; zero
+; returns the shared empty string. Counts at or above String_Max ($FFC0)
+; are rejected rather than truncated.
+; The string length is set from the query before the synchronous read and
+; is not adjusted using the read's actual byte count.
+; LEA sign-extends D3.W: for queried counts 32766 through 65471, the
+; calculated D3.W is negative and HiChaine is set before the allocation
+; start. This is a static finding; runtime impact is unverified.
+	Lib_Par	FnSerialInput		; Macro: define the SERIAL INPUT$ function.
+; - - - - - - - - - - - - -
+	move.l	d3,d0			; Pass the logical channel.
+	Rbsr	L_GetSerA1		; Macro: validate the channel and return its IORequest.
+	moveq	#SDCMD_QUERY,d0		; Select the serial-device query.
+	Rjsr	L_Dev.DoIO		; Macro: run the query synchronously.
+	move.l	IO_ACTUAL(a1),d4	; Save the available-byte count.
+	beq.s	.No			; Zero: return an empty string.
+	cmp.l	#String_Max,d4		; Compare the count as unsigned with the string limit.
+	Rbcc	L_IOFonc		; Macro: reject counts greater than or equal to the limit.
+* Ask for string space...
+	movem.l	a1/a2,-(sp)		; Save the IORequest and device record.
+	move.l	d4,d3			; Copy the queried count.
+	and.w	#$FFFE,d3			* Only EVEN! Round the low word down to even.
+	addq.w	#2,d3			; Add two to the rounded low word.
+	Rjsr	L_Demande		; Macro: request string space; normal return gives A0/A1 its start.
+	lea	2(a1,d3.w),a1		; Compute the new high-water mark with a signed word index.
+	move.l	a1,HiChaine(a5)		; Store the new string-space high-water mark.
+* Send to device...
+	movem.l	(sp)+,a1/a2		; Restore the IORequest and device record.
+	move.l	a0,d3			; Return the new string's length-word address.
+	move.w	d4,(a0)+		; Store the queried length; advance to its data.
+	move.l	a0,IO_DATA(a1)		; Point the request to the string data.
+	move.l	d4,IO_LENGTH(a1)	; Request the queried number of bytes.
+	moveq	#CMD_READ,d0		; Select the device read command.
+	Rjsr	L_Dev.DoIO		; Macro: read synchronously or report an error.
+	bra.s	.Out			; Return the allocated string.
+* Nothing to return
+.No	move.l	ChVide(a5),d3		* Empty string; return the shared empty-string pointer.
+.Out	Ret_String			; Macro: return a string result in D3.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	Serial Speed ser,baud
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; D3 supplies the baud rate and A3 supplies the logical channel.
+; No local baud-rate range check is performed before SETPARAMS.
+	Lib_Par	InSerialSpeed		; Macro: define the SERIAL SPEED entry.
+; - - - - - - - - - - - - -
+	move.l	d3,d1			; Preserve the requested baud rate.
+	move.l	(a3)+,d0		; Pop the logical channel number.
+	Rbsr	L_GetSerA1		; Macro: validate the channel and return its IORequest.
+	move.l	d1,IO_BAUD(a1)		; Store the full longword baud rate.
+	Rbra	L_Stpar			; Macro: apply the settings synchronously or report an error.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	Serial Bit ser,number,stop
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; D3 supplies the stop-bit count; A3 supplies data-bit count then channel.
+; The low byte of each count is stored without local range validation.
+	Lib_Par	InSerialBits		; Macro: define the SERIAL BITS entry.
+; - - - - - - - - - - - - -
+	move.l	d3,d2			; Preserve the stop-bit count.
+	move.l	(a3)+,d1		; Pop the data-bit count.
+	move.l	(a3)+,d0		; Pop the logical channel number.
+	Rbsr	L_GetSerA1		; Macro: validate the channel and return its IORequest.
+	move.b	d1,IO_READLEN(a1)	; Set the read data-bit count from D1's low byte.
+	move.b	d1,IO_WRITELEN(a1)	; Set the write data-bit count from the same byte.
+	move.b	d2,IO_STOPBITS(a1)	; Set the stop-bit count from D2's low byte.
+	Rbra	L_Stpar			; Macro: apply the settings synchronously or report an error.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	Serial Parity ser,on/off/odd/even/mspon
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; D3 supplies the parity selector; A3 supplies the logical channel.
+; Only D1.W is tested: any negative word or unrecognized positive word
+; leaves all four parity flags clear. The high word is ignored.
+; For selectors 2 and 3, the source sets mark/space flags but leaves
+; SERB_PARTY_ON clear, unlike selectors 0 and 1. The device's resulting
+; behavior has not been verified.
+	Lib_Par	InSerialParity		; Macro: define the SERIAL PARITY entry.
+; - - - - - - - - - - - - -
+	move.l	d3,d1			; Preserve the parity selector.
+	move.l	(a3)+,d0		; Pop the logical channel number.
+	Rbsr	L_GetSerA1		; Macro: validate the channel and return its IORequest.
+	bclr	#SERB_PARTY_ON,IO_SERFLAGS(a1)	; Clear parity enable.
+	bclr	#SERB_PARTY_ODD,IO_SERFLAGS(a1)	; Clear odd parity.
+	bclr	#SEXTB_MSPON,IO_EXTFLAGS+3(a1)	; Clear mark/space mode.
+	bclr	#SEXTB_MARK,IO_EXTFLAGS+3(a1)	; Clear the mark selector.
+; -1-> NO PARITY
+	tst.w	d1			; Test the selector's low word.
+	bmi.s	.parX			; Any negative word: leave parity flags clear.
+; 0--> EVEN
+	bne.s	.par1			; Nonzero: test the next selector.
+	bset	#SERB_PARTY_ON,IO_SERFLAGS(a1)	; Enable parity with odd and mark/space clear.
+	bra.s	.parX			; Apply the settings.
+; 1--> ODD
+.par1	cmp.w	#1,d1			; Test for selector 1.
+	bne.s	.par2			; Different: test the next selector.
+	bset	#SERB_PARTY_ON,IO_SERFLAGS(a1)	; Enable parity.
+	bset	#SERB_PARTY_ODD,IO_SERFLAGS(a1)	; Set the odd-parity flag.
+	bra.s	.parX			; Apply the settings.
+; 2--> SPACE
+.par2	cmp.w	#2,d1			; Test for selector 2.
+	bne.s	.par3			; Different: test the next selector.
+	bset	#SEXTB_MSPON,IO_EXTFLAGS+3(a1)	; Select mark/space mode; mark remains clear.
+	bra.s	.parX			; Apply the settings.
+; 3--> MARK
+.par3	cmp.w	#3,d1			; Test for selector 3.
+	bne.s	.parX			; Different: apply the cleared flags.
+	bset	#SEXTB_MSPON,IO_EXTFLAGS+3(a1)	; Select mark/space mode.
+	bset	#SEXTB_MARK,IO_EXTFLAGS+3(a1)	; Select mark.
+; Envoie / Send
+.parX	Rbra	L_Stpar			; Macro: apply settings synchronously or report an error.
+
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	Serial X ser,value
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; D3 supplies the control value; A3 supplies the logical channel.
+; -1 disables XON/XOFF without changing IO_CTLCHAR. Any other longword
+; enables it and replaces IO_CTLCHAR: XON, XOFF, reserved, reserved bytes.
+	Lib_Par	InSerialX		; Macro: define the SERIAL X entry.
+; - - - - - - - - - - - - -
+	move.l	d3,d1			; Preserve the control value.
+	move.l	(a3)+,d0		; Pop the logical channel number.
+	Rbsr	L_GetSerA1		; Macro: validate the channel and return its IORequest.
+	bset	#SERB_XDISABLED,IO_SERFLAGS(a1)	; Initially disable XON/XOFF.
+	cmp.l	#-1,d1			; Compare the full value with -1.
+	Rbeq	L_Stpar			; Macro: if equal, apply settings without changing IO_CTLCHAR.
+	bclr	#SERB_XDISABLED,IO_SERFLAGS(a1)	; Otherwise enable XON/XOFF.
+	move.l	d1,IO_CTLCHAR(a1)	; Store the full control-character longword.
+	Rbra	L_Stpar			; Macro: apply the settings synchronously or report an error.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	Serial Buf ser,length
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; D3 supplies the requested read-buffer length; A3 supplies the channel.
+; The full longword is passed without local range validation.
+	Lib_Par	InSerialBuf		; Macro: define the SERIAL BUF entry.
+; - - - - - - - - - - - - -
+	move.l	d3,d1			; Preserve the requested length.
+	move.l	(a3)+,d0		; Pop the logical channel number.
+	Rbsr	L_GetSerA1		; Macro: validate the channel and return its IORequest.
+	move.l	d1,IO_RBUFLEN(a1)	; Store the requested read-buffer length.
+	Rbra	L_Stpar			; Macro: apply the settings synchronously or report an error.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	Serial Fast ser
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; D3 supplies the logical channel. This changes several settings as well as
+; the high-speed flag; the following SERIAL SLOW entry only clears that flag.
+	Lib_Par	InSerialFast		; Macro: define the SERIAL FAST entry.
+; - - - - - - - - - - - - -
+	move.l	d3,d0			; Pass the logical channel number.
+	Rbsr	L_GetSerA1		; Macro: validate the channel and return its IORequest.
+	bclr	#SERB_PARTY_ON,IO_SERFLAGS(a1)	; Disable parity.
+	bclr	#SEXTB_MSPON,IO_EXTFLAGS+3(a1)	; Clear mark/space mode.
+	bset	#SERB_XDISABLED,IO_SERFLAGS(a1)	; Disable XON/XOFF.
+	move.b	#8,IO_READLEN(a1)	; Set eight data bits for reading.
+	move.b	#8,IO_WRITELEN(a1)	; Set eight data bits for writing.
+	bset	#SERB_RAD_BOOGIE,IO_SERFLAGS(a1)	; Enable the high-speed mode flag.
+	Rbra	L_Stpar			; Macro: apply the settings synchronously or report an error.
+
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	Serial Slow Ser
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; D3 supplies the logical channel. This clears the high-speed flag but
+; does not restore parity, XON/XOFF or bit lengths changed by SERIAL FAST.
+	Lib_Par	InSerialSlow		; Macro: define the SERIAL SLOW entry.
+; - - - - - - - - - - - - -
+	move.l	d3,d0			; Pass the logical channel.
+	Rbsr	L_GetSerA1		; Macro: validate the channel and return its IORequest.
+	bclr	#SERB_RAD_BOOGIE,IO_SERFLAGS(a1)	; Clear the high-speed mode flag.
+	Rbra	L_Stpar			; Macro: apply settings synchronously or report an error.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	=Serial Check(N)
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; D3 supplies the logical channel. Dev.CheckIO returns zero for a pending
+; request and nonzero for completion or when no operation is recorded.
+; Checking completion does not remove a completed request from its reply port.
+	Lib_Par	FnSerialCheck		; Macro: define the SERIAL CHECK function.
+; - - - - - - - - - - - - -
+	move.l	d3,d0			; Pass the logical channel.
+	Rbsr	L_GetSerial		; Macro: validate the channel and return its record in A2.
+	Rjsr	L_Dev.CheckIO		; Macro: check the open device's request.
+	move.l	d0,d3			; Copy the result and set condition codes.
+	beq.s	.Out			; Zero: return 0 for a pending request.
+	moveq	#-1,d3			; Nonzero: return AMOS true (-1).
+.Out	Ret_Int				; Macro: return the integer result in D3.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	=Serial Error(n)
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; D3 supplies the logical channel. The stored IO_ERROR byte is returned
+; zero-extended, so byte values $80-$FF become integers 128-255.
+	Lib_Par	FnSerialError		; Macro: define the SERIAL ERROR function.
+; - - - - - - - - - - - - -
+	move.l	d3,d0			; Pass the logical channel.
+	Rbsr	L_GetSerA1		; Macro: validate the channel and return its IORequest.
+	moveq	#0,d3			; Clear the integer result.
+	move.b	IO_ERROR(a1),d3		; Copy the request's error byte into its low byte.
+	Ret_Int				; Macro: return the integer result in D3.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	=Serial Status(n)
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; D3 supplies the logical channel. Query the device and return IO_STATUS
+; as an unsigned word. Its Amiga-defined bits include modem-line states,
+; overrun, break and XON/XOFF status; see devices/serial.i.
+	Lib_Par	FnSerialStatus		; Macro: define the SERIAL STATUS function.
+; - - - - - - - - - - - - -
+	move.l	d3,d0			; Pass the logical channel.
+	Rbsr	L_GetSerA1		; Macro: validate the channel and return its IORequest.
+	moveq	#SDCMD_QUERY,d0		; Select the serial-device query.
+	Rjsr	L_Dev.DoIO		; Macro: run the query synchronously or report an error.
+	moveq	#0,d3			; Clear the integer result.
+	move.l	(a2),a1			; Reload the record's IORequest pointer.
+	move.w	IO_STATUS(a1),d3	; Copy the status word into D3's low word.
+	Ret_Int				; Macro: return the integer result in D3.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	=SERIAL BASE
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; D3 supplies the logical channel. This exposes the Amiga IORequest
+; address to BASIC; its safe Windows representation remains a decision.
+	Lib_Par	FnSerialBase		; Macro: define the SERIAL BASE function.
+; - - - - - - - - - - - - -
+	move.l	d3,d0			; Pass the logical channel.
+	Rbsr	L_GetSerA1		; Macro: validate the channel and return its IORequest.
+	move.l	a1,d3			; Return the IORequest address as an integer.
+	Ret_Int				; Macro: return the integer result in D3.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	SERIAL ABORT channel
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; D3 supplies the logical channel. Dev.AbortIO skips a closed or unrecorded
+; request; otherwise it requests an abort and waits without testing success.
+	Lib_Par	InSerialAbort		; Macro: define the SERIAL ABORT entry.
+; - - - - - - - - - - - - -
+	move.l	d3,d0			; Pass the logical channel.
+	Rbsr	L_GetSerial		; Macro: validate the channel and return its record in A2.
+	Rjmp	L_Dev.AbortIO		; Macro: invoke the shared abort helper.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 	Routines
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; GetSerA1 requires D0=logical channel and returns its record in A2 and
+; open IORequest in A1; Dev.GetIO reports an error for a closed record.
+	Lib_Def	GetSerA1		; Macro: define the open-channel lookup helper.
+; - - - - - - - - - - - - -		-----> IO #D0 to A1/a2
+	Rbsr	L_GetSerial		; Macro: locate the channel record.
+	Rjmp	L_Dev.GetIO		; Macro: validate that it is open and return its IORequest.
+; - - - - - - - - - - - - -
+; GetSerial accepts unsigned D0 values 0-3 and returns the record in A2;
+; it does not itself require that the channel is open.
+	Lib_Def	GetSerial		; Macro: define the channel-record lookup helper.
+; - - - - - - - - - - - - -		-----> Find IO address > D0
+	cmp.l	#NSerial,d0		; Compare the channel unsigned with four.
+	Rbcc	L_IOFonc		; Macro: reject values greater than or equal to four.
+	mulu	#12,d0			; Convert the channel to a 12-byte record offset.
+	Dlea	SerialIO,a2		; Macro: address the first serial record.
+	add.w	d0,a2			; Add the record offset to A2.
+	rts				; Return the selected record in A2.
+; - - - - - - - - - - - - -
+; Stpar requires A2 to address an open device record.
+	Lib_Def	Stpar			; Macro: define the serial-parameter helper.
+; - - - - - - - - - - - - -
+	moveq	#SDCMD_SETPARAMS,d0	; Select the device's SETPARAMS command.
+	Rjmp	L_Dev.DoIO		; Macro: apply it synchronously or report an error.
+
+
+
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	=PRINTER BASE
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; Return the open printer IORequest address to BASIC; a safe Windows
+; representation of this Amiga-specific address remains undecided.
+	Lib_Par	FnPrinterBase		; Macro: define the PRINTER BASE function.
+; - - - - - - - - - - - - -
+	Dlea	PrinterIO,a2		; Macro: address the printer device record.
+	Rjsr	L_Dev.GetIO		; Macro: require an open device and return its IORequest.
+	move.l	a1,d3			; Return the IORequest address as an integer.
+	Ret_Int				; Macro: return the integer result in D3.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	=PRINTER CHECK
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; Return 0 for a pending request, or -1 for completion or when no operation
+; is recorded. Checking does not remove a completed request from its port.
+	Lib_Par	FnPrinterCheck		; Macro: define the PRINTER CHECK function.
+; - - - - - - - - - - - - -
+	Dlea	PrinterIO,a2		; Macro: address the printer device record.
+	Rjsr	L_Dev.CheckIO		; Macro: check the open device's request.
+	move.l	d0,d3			; Copy the result and set condition codes.
+	beq.s	.Skip			; Zero: return 0 for a pending request.
+	moveq	#-1,d3			; Nonzero: return AMOS true (-1).
+.Skip	Ret_Int				; Macro: return the integer result in D3.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	PRINTER OPEN
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; Close the cached LPRINT DOS handle, then open printer.device unit 0.
+; If a task named "printer.device" is found, the code assumes it is a DOS
+; Process and saves and replaces its pr_WindowPtr to suppress requesters.
+; A failed task lookup skips suppression but does not undo the device open.
+; PRINTER CLOSE attempts restoration; the shared reset/quit path does not.
+	Lib_Par	InPrinterOpen		; Macro: define the PRINTER OPEN entry.
+; - - - - - - - - - - - - -
+	Rjsr	L_PRT_Close	Ferme LPRINT / Close LPRINT; close the cached DOS printer handle.
+	Dlea	PrtName,a0		; Macro: address "printer.device".
+	Dlea	PrinterIO,a2		; Macro: address the printer device record.
+	moveq	#64,d0			; Request a 64-byte IORequest.
+	moveq	#0,d1			; Select device unit 0.
+	moveq	#0,d2			; Pass zero OpenDevice flags.
+	move.w	#161,d3		Premier message erreurs / First error message; select message 161.
+	moveq	#7,d4		7 messages; set the device-error message count.
+	moveq	#0,d5			; Do not preinitialize an optional IORequest field.
+	Rjsr	L_Dev.Open		; Macro: create resources and open the device.
+; Ask for printer device task, and forbid its requester...
+	Dload	a2			; Macro: load the extension data base.
+	lea	PrtName-DT(a2),a1	; Pass the NUL-terminated task name.
+	move.l	a6,-(sp)		; Save the caller's A6.
+	move.l	$4.w,a6			; Load ExecBase.
+; _LVOFindTask() / FindTask (offset -294)
+;   Library name: exec.library
+;   Short description: Find a named task, or return the current task for NULL.
+;   C declaration: struct Task *FindTask(STRPTR name);
+;   Assembler register usage: task = FindTask(name)
+;                              D0              A1
+;   Input clarifications: A1 points to "printer.device"; A6 is ExecBase.
+;   Struct details: The returned Task is assumed here to be a DOS Process;
+;     its pr_WindowPtr is accessed at offset $B8 without a type check.
+;     FindTask's autodoc notes that a task can exit; there is no local
+;     Forbid/Permit pair protecting the returned pointer here.
+;   Results: D0 is the named task pointer, or NULL if it was not found.
+	jsr	_LVOFindTask(a6)	; Find the task through exec.library.
+	move.l	(sp)+,a6		; Restore the caller's A6.
+	tst.l	d0			; Test the returned task pointer.
+	beq.s	.Skip			; Zero: leave the opened device without suppression.
+	move.l	d0,a0			; Address the assumed DOS Process.
+	move.l	$b8(a0),Prt_Request-DT(a2)	; Save its existing requester window pointer.
+	move.l	#-1,$b8(a0)		; Set the requester-suppression value.
+.Skip	rts				; Return after opening the device.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	PRINTER CLOSE
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; A nonzero saved requester value triggers a named task lookup. A saved
+; zero skips restoration even if PRINTER OPEN saved zero before writing -1.
+; A failed lookup also skips restoration and leaves the saved value intact.
+; Either way, the device record is then passed to the shared close helper.
+	Lib_Par	InPrinterClose		; Macro: define the PRINTER CLOSE entry.
+; - - - - - - - - - - - - -
+	Dload	a2			; Macro: load the extension data base.
+; Restore printer.device requester
+	tst.l	Prt_Request-DT(a2)	; Test the saved requester value.
+	beq.s	.Skip			; Zero: skip the task lookup and restoration.
+	lea	PrtName-DT(a2),a1	; Pass the NUL-terminated task name.
+	move.l	a6,-(sp)		; Save the caller's A6.
+	move.l	$4.w,a6			; Load ExecBase.
+; _LVOFindTask() / FindTask (offset -294)
+;   Library name: exec.library
+;   Short description: Find a named task, or return the current task for NULL.
+;   C declaration: struct Task *FindTask(STRPTR name);
+;   Assembler register usage: task = FindTask(name)
+;                              D0              A1
+;   Input clarifications: A1 points to "printer.device"; A6 is ExecBase.
+;   Struct details: The returned Task is assumed here to be a DOS Process;
+;     its pr_WindowPtr is accessed at offset $B8 without a type check.
+;     FindTask's autodoc notes that a task can exit; there is no local
+;     Forbid/Permit pair protecting the returned pointer here.
+;   Results: D0 is the named task pointer, or NULL if it was not found.
+	jsr	_LVOFindTask(a6)	; Find the task through exec.library.
+	move.l	(sp)+,a6		; Restore the caller's A6.
+	tst.l	d0			; Test the returned task pointer.
+	beq.s	.Skip			; Zero: skip restoration, retaining the saved value.
+	move.l	d0,a0			; Address the assumed DOS Process.
+	move.l	Prt_Request-DT(a2),$b8(a0)	; Restore its requester window pointer.
+	clr.l	Prt_Request-DT(a2)	; Clear the saved value.
+; Close device
+.Skip	Dlea	PrinterIO,a2		; Macro: address the printer device record.
+	Rjmp	L_Dev.CloseA2		; Macro: abort if needed and release the device resources.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	=PRINTER ERROR
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; Return the IO_ERROR byte zero-extended, including values $80-$FF as
+; positive integers 128-255.
+	Lib_Par	FnPrinterError		; Macro: define the PRINTER ERROR function.
+; - - - - - - - - - - - - -
+	Dlea	PrinterIO,a2		; Macro: address the printer device record.
+	Rjsr	L_Dev.GetIO		; Macro: require an open device and return its IORequest.
+	moveq	#0,d3			; Clear the integer result.
+	move.b	IO_ERROR(a1),d3		; Copy the request's error byte.
+	Ret_Int				; Macro: return the integer result in D3.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	PRINTER SEND A$
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; D3 points to a word-length-prefixed AMOS string. Empty strings are rejected.
+; The asynchronous request points directly to its bytes; their lifetime is
+; not established here. Request fields are changed before Dev.SendIO waits
+; for any preceding asynchronous request; the runtime effect is unverified.
+	Lib_Par	InPrinterSend		; Macro: define the PRINTER SEND entry.
+; - - - - - - - - - - - - -
+	Dlea	PrinterIO,a2		; Macro: address the printer device record.
+	Rjsr	L_Dev.GetIO		; Macro: require an open device and return its IORequest.
+	move.l	d3,a0			; Address the length-prefixed string.
+	moveq	#0,d0			; Clear D0 before loading the word length.
+	move.w	(a0)+,d0		; Load the length and advance to the string bytes.
+	Rbeq	L_IOFonc		; Macro: reject a zero-length string.
+	move.l	d0,IO_LENGTH(a1)	; Set the byte count.
+	move.l	a0,IO_DATA(a1)		; Point directly to the string bytes.
+	moveq	#CMD_WRITE,d0		; Select the device write command.
+	Rjmp	L_Dev.SendIO		; Macro: start the asynchronous request.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	PRINTER OUT ad,lenght
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; D3 supplies the length; A3 supplies a raw source address. Only zero is
+; rejected locally: negative longwords are also passed to the device.
+; The asynchronous request uses the supplied address directly without a
+; local address or buffer-lifetime check. Windows compatibility is deferred.
+; Request fields are changed before Dev.SendIO waits for any earlier
+; asynchronous request; the runtime effect is unverified.
+	Lib_Par	InPrinterOut		; Macro: define the PRINTER OUT entry.
+; - - - - - - - - - - - - -
+	Dlea	PrinterIO,a2		; Macro: address the printer device record.
+	Rjsr	L_Dev.GetIO		; Macro: require an open device and return its IORequest.
+	move.l	d3,d0			; Copy the length and set condition codes.
+	Rbeq	L_IOFonc		; Macro: reject a zero length.
+	move.l	(a3)+,a0		; Pop the source address.
+	move.l	d0,IO_LENGTH(a1)	; Pass the full length longword.
+	move.l	a0,IO_DATA(a1)		; Pass the source address directly.
+	moveq	#PRD_RAWWRITE,d0	; Select the printer raw-write command.
+	Rjmp	L_Dev.SendIO		; Macro: start the asynchronous request.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	PRINTER ABORT
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; The shared helper skips a closed or unrecorded request; otherwise it
+; requests an abort and waits without testing whether the abort succeeded.
+	Lib_Par	InPrinterAbort		; Macro: define the PRINTER ABORT entry.
+; - - - - - - - - - - - - -
+	Dlea	PrinterIO,a2		; Macro: address the printer device record.
+	Rjmp	L_Dev.AbortIO		; Macro: invoke the shared abort helper.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	=PRINTER ONLINE
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; Return -1 only if the synchronous query reports IO_ACTUAL=1 and bit 0
+; of its first result byte is clear; otherwise return 0. Query errors are
+; reported by Dev.DoIO. This block does not initialize IO_LENGTH.
+	Lib_Par	FnPrinterOnline		; Macro: define the PRINTER ONLINE function.
+; - - - - - - - - - - - - -
+	Dlea	PrinterIO,a2		; Macro: address the printer device record.
+	Rjsr	L_Dev.GetIO		; Macro: require an open device and return its IORequest.
+	Dlea	Prt_Query,a0		; Macro: address the query result storage.
+	move.l	a0,IO_DATA(a1)		; Point the request to that storage.
+	moveq	#PRD_QUERY,d0		; Select the printer query command.
+	Rjsr	L_Dev.DoIO		; Macro: run the query synchronously or report an error.
+	Dlea	Prt_Query,a0		; Macro: address the query result again.
+	moveq	#0,d3			; Default the result to false.
+	move.l	(a2),a1			; Reload the record's IORequest pointer.
+	cmp.l	#1,IO_ACTUAL(a1)	; Compare the reported actual count with one.
+	bne.s	.Skip			; Different: return false.
+	btst	#0,(a0)			; Test bit 0 of the first result byte.
+	bne.s	.Skip			; Set: return false.
+	moveq	#-1,d3			; Otherwise return AMOS true (-1).
+.Skip	Ret_Int				; Macro: return the integer result in D3.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	PRINTER DUMP [parameters!]
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; The no-argument form uses current screen dimensions and full-page flags.
+; It does not reset srcX or srcY, which can retain values from an earlier
+; parameterized dump; the resulting device behavior is unverified.
+	Lib_Par	InPrinterDump0		; Macro: define the no-argument dump entry.
+; - - - - - - - - - - - - -
+	Dload	a2			; Macro: load the extension data base.
+	Rbsr	L_GetScr		; Macro: obtain the current screen dimensions and modes.
+	move.w	width-DT(a2),pwidth-DT(a2)	; Use the screen width as the source width.
+	move.w	height-DT(a2),pheight-DT(a2)	; Use the screen height as the source height.
+	move.l	#0,destCols-DT(a2)	; Clear the destination-column value.
+	move.l	#0,destRows-DT(a2)	; Clear the destination-row value.
+	move.w	#$8c,special-DT(a2)	; ASPECT | FULLROWS | FULLCOLS; preserve aspect and use full dimensions.
+	Rbra	L_Dump			; Macro: branch to the shared screen-dump routine.
+; - - - - - - - - - - - - -
+; The four-argument form prepares a source rectangle through Dump2a.
+; For each axis it computes q=floor(screen size/source size), rejects a
+; zero source size or q, then stores floor(65535/q) in the high word of
+; the destination longword. Divisions are unsigned and truncate; this is
+; not a direct fractional division of source size by screen size.
+; Dump2a calculates source dimensions with word-sized subtraction.
+	Lib_Par	InPrinterDump4		; Macro: define the four-argument dump entry.
+; - - - - - - - - - - - - -
+	move.l	d3,-(a3)		; Push the last argument onto the AMOS parameter stack.
+	Dload	a2			; Macro: load the extension data base.
+	Rbsr	L_Dump2a		; Macro: prepare source coordinates and screen dimensions.
+
+; Calculate proportional DestX, DestY
+	clr.l	d0			; Clear D0 before loading the source width.
+	clr.l	d1			; Clear the screen-width dividend register.
+	move.w	pwidth-DT(a2),d0	; Load the prepared source width.
+	tst.w	d0			; Test the source width.
+	Rbeq	L_IOFonc		; Macro: reject zero before division.
+	move.w	width-DT(a2),d1		; Load the screen width.
+	divu.w	d0,d1			; Divide screen width by source width; quotient is D1.W.
+	tst.w	d1			; Test the integer quotient.
+	Rbeq	L_IOFonc		; Macro: reject zero before the next division.
+	lea	destCols-DT(a2),a0	; Address the destination-column value.
+	move.l	#$ffff,d0		; Set the fractional numerator to 65535.
+	divu.w	d1,d0			; Divide by the integer width quotient.
+	move.l	d0,(a0)			; Store the quotient and remainder.
+	andi.l	#$ffff,(a0)		; Discard the remainder; retain the quotient.
+	move.l	#$10,d1			; Set the rotation count to 16.
+	move.l	(a0),d0			; Load the quotient.
+	rol.l	d1,d0			; Move it into the high word.
+	move.l	d0,(a0)			; Store the destination-column fraction.
+
+	clr.l	d0			; Clear D0 before loading the source height.
+	clr.l	d1			; Clear the screen-height dividend register.
+	move.w	pheight-DT(a2),d0	; Load the prepared source height.
+	tst.w	d0			; Test the source height.
+	Rbeq	L_IOFonc		; Macro: reject zero before division.
+	move.w	height-DT(a2),d1	; Load the screen height.
+	divu.w	d0,d1			; Divide screen height by source height; quotient is D1.W.
+	tst.w	d1			; Test the integer quotient.
+	Rbeq	L_IOFonc		; Macro: reject zero before the next division.
+	lea	destRows-DT(a2),a0	; Address the destination-row value.
+	move.l	#$ffff,d0		; Set the fractional numerator to 65535.
+	divu.w	d1,d0			; Divide by the integer height quotient.
+	move.l	d0,(a0)			; Store the quotient and remainder.
+	andi.l	#$ffff,(a0)		; Discard the remainder; retain the quotient.
+	move.l	#$10,d1			; Set the rotation count to 16.
+	move.l	(a0),d0			; Load the quotient.
+	rol.l	d1,d0			; Move it into the high word.
+	move.l	d0,(a0)			; Store the destination-row fraction.
+	lea	special-DT(a2),a0	; Address the printer special-flags word.
+	move.w	#$b0,(a0)		; Select ASPECT, FRACROWS and FRACCOLS.
+	Rbra 	L_Dump			; Macro: branch to the shared screen-dump routine.
+
+; - - - - - - - - - - - - -
+; The seven-argument form supplies a source rectangle, destination column
+; and row values, and printer special flags. A3 is the AMOS parameter stack.
+; It saves A4-A6 on the CPU stack, but the normal success path through Dump
+; contains no matching restore before RTS. It appears that saved register
+; data could be consumed as a return address; runtime impact is unverified.
+	Lib_Par	InPrinterDump7		; Macro: define the seven-argument dump entry.
+; - - - - - - - - - - - - -
+	move.l	d3,-(a3)		; Push the last argument onto the AMOS parameter stack.
+	movem.l	a4-a6,-(sp)		; Save A4-A6 on the CPU stack.
+	Dload	a2			; Macro: load the extension data base.
+	Rbsr	L_Dump3a		; Macro: prepare the seven arguments and screen data.
+	Rbra	L_Dump			; Macro: branch to the shared screen-dump routine.
+
+; - - - - - - - - - - - - -
+; Pop special flags from the low word of a longword argument, then pop
+; destination rows and columns as longwords before preparing the rectangle.
+	Lib_Def	Dump3a			; Macro: define the seven-argument preparation helper.
+; - - - - - - - - - - - - -
+	lea	special-DT(a2),a0	; Address the printer special-flags word.
+	lea	2(a3),a3		; Skip the high word of the flags argument.
+	move.w	(a3)+,(a0)		; special; store its low word.
+	lea	destRows-DT(a2),a0	; Address the destination-row value.
+	move.l	(a3)+,(a0)		; destY; store the destination rows.
+	lea	destCols-DT(a2),a0	; Address the destination-column value.
+	move.l	(a3)+,(a0)		; destY; the destination is actually destCols.
+	Rbra	L_Dump2a		; Macro: continue with rectangle preparation.
+; - - - - - - - - - - - - -
+; Each coordinate is taken from the low word of a longword argument.
+; Width and height are bottom-right minus source coordinates, modulo 65536;
+; no rectangle ordering or screen-bound checks occur in this helper.
+	Lib_Def	Dump2a			; Macro: define the rectangle preparation helper.
+; - - - - - - - - - - - - -
+	lea	pheight-DT(a2),a0	; Address the source-height field.
+	lea	2(a3),a3		; Skip the high word of the bottom-Y argument.
+	move.w	(a3)+,(a0)		; bottom y; store its low word temporarily.
+	lea	pwidth-DT(a2),a0	; Address the source-width field.
+	lea	2(a3),a3		; Skip the high word of the bottom-X argument.
+	move.w	(a3)+,(a0)		; bottom x; store its low word temporarily.
+	lea	srcY-DT(a2),a0		; Address the source-Y field.
+	lea	2(a3),a3		; Skip the high word of the source-Y argument.
+	move.w	(a3)+,(a0)		; srcy; store its low word.
+	lea	srcX-DT(a2),a0		; Address the source-X field.
+	lea	2(a3),a3		; Skip the high word of the source-X argument.
+	move.w	(a3)+,(a0)		; srcx; store its low word.
+	Rbsr	L_GetScr		; Macro: obtain the current screen or report an error.
+; get srcX,Y back
+	move.w	srcX-DT(a2),d0		; Load source X.
+	move.w	srcY-DT(a2),d1		; Load source Y.
+; calculate width, height
+	neg.w	d0			; Negate source X as a word.
+	neg.w	d1			; Negate source Y as a word.
+	lea	pwidth-DT(a2),a0	; Address the saved bottom X.
+	add.w	d0,(a0)			; width = -srcX+bottomX; store the word-sized difference.
+	lea	pheight-DT(a2),a0	; Address the saved bottom Y.
+	add.w	d1,(a0)			; height = -srcY+bottomY; store the word-sized difference.
+	rts				; Return to the preparation caller.
+
+; - - - - - - - - - - - - -
+; Requires prepared screen and dump fields in the extension data zone.
+; A failed colour-map allocation branches to cl5 before this routine pushes
+; a result word; cl5 nevertheless pops one from the CPU stack. The effect on
+; return/error handling is unverified.
+; Dev.DoIO reports errors by transferring to error handling; that path can
+; bypass the colour-map free below. Normal return frees the map.
+; The request fields are written before Dev.DoIO waits for any previous
+; asynchronous request; the runtime effect is unverified.
+	Lib_Def	Dump			; Macro: define the shared printer dump routine.
+; - - - - - - - - - - - - -
+; Check the structure
+	Dlea	PrinterIO,a2		; Macro: address the printer device record.
+	Rjsr	L_Dev.GetIO		; Macro: require an open device and return its IORequest.
+; Initialise colour map
+	Dload	a2			; Macro: load the extension data base.
+	moveq	#32,d0			; Request 32 colour-map entries.
+	move.l	a6,-(sp)		; Save the caller's A6.
+	move.l	T_GfxBase(a5),a6	; Load graphics.library's base.
+; _LVOGetColorMap() / GetColorMap (offset -570)
+;   Library name: graphics.library
+;   Short description: Allocate and initialize a colour map.
+;   C declaration: struct ColorMap *GetColorMap(ULONG entries);
+;   Assembler register usage: colorMap = GetColorMap(entries)
+;                                D0                    D0
+;   Input clarifications: D0=32 entries; A6 is graphics.library.
+;   Struct details: Returns an allocated ColorMap to be freed with FreeColorMap.
+;   Results: D0 is the map pointer, or zero on allocation failure.
+	jsr	-570(a6)		; Allocate the colour map.
+	move.l	(sp)+,a6		; Restore the caller's A6.
+	tst.l	d0			; Test the returned pointer.
+	beq	cl5			; Zero: branch to cl5 without pushing a result word.
+	move.l	d0,colourmap-DT(a2)	; Save the colour-map pointer.
+	move.l	d0,a0			; Pass the colour map in A0.
+	moveq	#0,d0			; Start at palette index zero.
+	move.l	ScreenBase-DT(a2),a1	; Load the prepared screen descriptor.
+	lea	EcPal(a1),a1		; Address its palette words.
+; SetRGB4CM uses the low four bits of D1, D2 and D3 for red, green and blue.
+.loop	move.w	(a1)+,d1		; Read the next packed palette word.
+	move.w	d1,d3			; Copy it for the blue component.
+	and.w	#$f,d3			; Keep the low blue nibble.
+	lsr.w	#4,d1			; Shift green into the low nibble.
+	move.w	d1,d2			; Copy it for the green component.
+	and.w	#$f,d2			; Keep the low green nibble.
+	lsr.w	#4,d1			; Shift red into the low nibble.
+	movem.l	d0/a0-a1/a6,-(sp)	; Save the index, pointers and A6.
+	move.l	T_GfxBase(a5),a6	; Load graphics.library's base.
+; _LVOSetRGB4CM() / SetRGB4CM (offset -630)
+;   Library name: graphics.library
+;   Short description: Set one entry in a ColorMap using 4-bit RGB values.
+;   C declaration: void SetRGB4CM(struct ColorMap *colorMap, SHORT index,
+;                                 UBYTE red, UBYTE green, UBYTE blue);
+;   Assembler register usage: SetRGB4CM(colorMap, index, red, green, blue)
+;                                          A0      D0    D1    D2    D3
+;   Input clarifications: A0 is the new map, D0 is index 0-31, and the low
+;     four bits of D1-D3 hold red, green and blue; A6 is graphics.library.
+;   Struct details: The map was allocated above with 32 entries.
+;   Results: No return value; the selected colour-map entry is updated.
+	jsr	-$276(a6)		; Set the current colour-map entry.
+	movem.l	(sp)+,d0/a0-a1/a6	; Restore the index, pointers and A6.
+	addq.w	#1,d0			; Advance the palette index.
+	cmp.w	#32,d0			; Compare against the entry count.
+	bne.s	.loop			; Repeat until all 32 words are processed.
+
+; Dump the rast port!!!
+	move.l	PrinterIO-DT(a2),a1	; IO structure; load the printer IORequest.
+	move.l	T_RastPort(a5),32(a1)	; rastPort; pass the AMOS raster port.
+	move.l	colourmap-DT(a2),36(a1)	; colourmap; pass the temporary map.
+	move.w	viewModes-DT(a2),40+2(a1)	; viewmodes; write only the low word of io_Modes.
+	move.w	srcX-DT(a2),44(a1)	; srcX; pass the source X coordinate.
+	move.w	srcY-DT(a2),46(a1)	; srcY; pass the source Y coordinate.
+	move.w	pwidth-DT(a2),48(a1)	; srcWidth; pass the source width.
+	move.w	pheight-DT(a2),50(a1)	; srcHeight; pass the source height.
+	move.l	destCols-DT(a2),52(a1)	; destCols; pass the destination-column value.
+	move.l	destRows-DT(a2),56(a1)	; destRows; pass the destination-row value.
+	move.w	special-DT(a2),60(a1)	; special; pass the printer flags.
+	moveq	#11,d0			; command; select PRD_DUMPRPORT.
+	Dlea	PrinterIO,a2		; Macro: address the printer device record.
+	Rjsr	L_Dev.DoIO		; Macro: issue the dump synchronously or transfer on error.
+	move.w	d0,-(sp)		; Save the returned result word.
+	Dload	a2			; Macro: reload the extension data base.
+; Free colour map
+cl8	move.l	colourmap-DT(a2),a0	; Load the allocated colour-map pointer.
+	move.l	a6,-(sp)		; Save the caller's A6.
+	move.l	T_GfxBase(a5),a6	; Load graphics.library's base.
+; _LVOFreeColorMap() / FreeColorMap (offset -576)
+;   Library name: graphics.library
+;   Short description: Release a colour map allocated by GetColorMap.
+;   C declaration: void FreeColorMap(struct ColorMap *colorMap);
+;   Assembler register usage: FreeColorMap(colorMap)
+;                                              A0
+;   Input clarifications: A0 is the map allocated above; A6 is graphics.library.
+;   Struct details: The pointer was saved in the extension's colourmap field.
+;   Results: No return value; the map must not be used after it is freed.
+	jsr	-576(a6)		; Free colourmap; release the temporary map.
+	move.l	(sp)+,a6		; Restore the caller's A6.
+cl5
+; Return to the user
+	move.w	(sp)+,d0		; Pop and test a result word, even on allocation failure.
+	bne.s	.Err			; Nonzero: transfer to device-error handling.
+	rts				; Return when the popped word is zero.
+; Error
+.Err	Rjmp	L_Dev.Error		; Macro: translate and report the popped error.
+
+;	Return informations about the current screen
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; - - - - - - - - - - - - -
+; A2 addresses the extension data zone. Copy the current AMOS screen's
+; descriptor pointer, dimensions, selected mode bits and plane count into
+; dump fields. A null current-screen pointer raises standard error 47.
+	Lib_Def	GetScr				; Macro: define the screen-information helper.
+; - - - - - - - - - - - - -
+	move.l	ScOnAd(a5),d0			; Load and test the current screen descriptor pointer.
+	beq.s	.Err				; get the address of the screen; zero means no current screen.
+	move.l	d0,a0				; Address the screen descriptor.
+	move.l 	a0,ScreenBase-DT(a2)		; Save its pointer in the extension data zone.
+; Now we need to extract all the information about the screen
+	move.w	EcTx(a0),width-DT(a2)		; width; copy the screen width.
+	move.w	EcTy(a0),height-DT(a2)		; height; copy the screen height.
+	move.w	EcCon0(a0),d0			; Load the screen's control/mode word.
+	and.w	#%1000100010000100,d0		; Hires / HAM / DualPF / Halfbrite; retain bits 15, 11, 7 and 2.
+	move.w	d0,viewModes-DT(a2)		; View Modes; save the masked mode word.
+	move.w	EcNPlan(a0),depth-DT(a2)	; depth; copy the number of bitplanes.
+	rts					; Return to the dump preparation caller.
+.Err	moveq	#47,d0				; Screen not opened; select standard error 47.
+	Rjmp	L_Error				; Macro: transfer to standard runtime error handling.
+
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	=PARALLEL BASE
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; Return the open parallel IORequest address to BASIC; its safe Windows
+; representation remains undecided.
+	Lib_Par	FnParallelBase		; Macro: define the PARALLEL BASE function.
+; - - - - - - - - - - - - -
+	Dlea	ParallelIO,a2		; Macro: address the parallel device record.
+	Rjsr	L_Dev.GetIO		; Macro: require an open device and return its IORequest.
+	move.l	a1,d3			; Return the IORequest address as an integer.
+	Ret_Int				; Macro: return the integer result in D3.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	=PARALLEL CHECK
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; Return 0 for a pending request, or -1 for completion or when no operation
+; is recorded. Checking does not remove a completed request from its port.
+	Lib_Par	FnParallelCheck		; Macro: define the PARALLEL CHECK function.
+; - - - - - - - - - - - - -
+	Dlea	ParallelIO,a2		; Macro: address the parallel device record.
+	Rjsr	L_Dev.CheckIO		; Macro: check the open device's request.
+	move.l	d0,d3			; Copy the result and set condition codes.
+	beq.s	.Skip			; Zero: return 0 for a pending request.
+	moveq	#-1,d3			; Nonzero: return AMOS true (-1).
+.Skip	Ret_Int				; Macro: return the integer result in D3.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	PARALLEL OPEN
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; Close the cached LPRINT DOS handle, then open parallel.device unit 0.
+; Dev.Open creates a message port and IORequest or reports an error.
+	Lib_Par	InParallelOpen		; Macro: define the PARALLEL OPEN entry.
+; - - - - - - - - - - - - -
+	Rjsr	L_PRT_Close		; Macro: close the cached LPRINT DOS handle.
+	Dlea	ParName,a0		; Macro: address "parallel.device".
+	Dlea	ParallelIO,a2		; Macro: address the parallel device record.
+	moveq	#62,d0			; Request a 62-byte IORequest.
+	moveq	#0,d1			; Select device unit 0.
+	moveq	#0,d2			; Pass zero OpenDevice flags.
+	move.w	#171,d3		Premier message erreurs / First error message; select message 171.
+	moveq	#7,d4		7 messages; set the device-error message count.
+	moveq	#0,d5			; Do not preinitialize an optional IORequest field.
+	Rjmp	L_Dev.Open		; Macro: create resources and open the device.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	PARALLEL CLOSE
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; Dev.CloseA2 aborts/waits when needed and releases the device resources.
+	Lib_Par	InParallelClose		; Macro: define the PARALLEL CLOSE entry.
+; - - - - - - - - - - - - -
+	Dlea	ParallelIO,a2		; Macro: address the parallel device record.
+	Rjmp	L_Dev.CloseA2		; Macro: close and release the device resources.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	PARALLEL SEND A$
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; D3 points to a word-length-prefixed AMOS string. Empty strings are rejected;
+; unlike SERIAL SEND and PRINTER SEND, the device command is synchronous.
+	Lib_Par	InParallelSend		; Macro: define the PARALLEL SEND entry.
+; - - - - - - - - - - - - -
+	Dlea	ParallelIO,a2		; Macro: address the parallel device record.
+	Rjsr	L_Dev.GetIO		; Macro: require an open device and return its IORequest.
+	move.l	d3,a0			; Address the length-prefixed string.
+	moveq	#0,d0			; Clear D0 before loading the word length.
+	move.w	(a0)+,d0		; Load the length and advance to the string bytes.
+	Rbeq	L_IOFonc		; Macro: reject a zero-length string.
+	move.l	d0,IO_LENGTH(a1)	; Set the byte count.
+	move.l	a0,IO_DATA(a1)		; Point directly to the string bytes.
+	moveq	#CMD_WRITE,d0		; Select the standard device write command.
+	Rjmp	L_Dev.DoIO		; Macro: execute synchronously or report an error.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	PARALLEL OUT ad,lenght
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; D3 supplies the length; A3 supplies a raw source address. Only zero is
+; rejected locally; the address and negative lengths are not validated here.
+; PRD_RAWWRITE is a printer command, but its value equals PDCMD_QUERY for
+; parallel.device (both are CMD_NONSTD=9). The actual device behavior for
+; this command is unverified; do not assume that it performs a raw write.
+; A safe Windows representation of the raw address remains undecided.
+	Lib_Par	InParallelOut		; Macro: define the PARALLEL OUT entry.
+; - - - - - - - - - - - - -
+	Dlea	ParallelIO,a2		; Macro: address the parallel device record.
+	Rjsr	L_Dev.GetIO		; Macro: require an open device and return its IORequest.
+	move.l	d3,d0			; Copy the length and set condition codes.
+	Rbeq	L_IOFonc		; Macro: reject a zero length.
+	move.l	(a3)+,a0		; Pop the source address.
+	move.l	d0,IO_LENGTH(a1)	; Pass the full length longword.
+	move.l	a0,IO_DATA(a1)		; Pass the source address directly.
+	moveq	#PRD_RAWWRITE,d0	; Select command 9, PDCMD_QUERY for parallel.device.
+	Rjmp	L_Dev.DoIO		; Macro: execute synchronously or report an error.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	PARALLEL ABORT
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; The shared helper skips a closed device or a zero recorded-operation flag.
+; Otherwise it requests an abort and waits, even when the recorded operation
+; was synchronous and already completed. It does not clear that flag.
+	Lib_Par	InParallelAbort		; Macro: define the PARALLEL ABORT entry.
+; - - - - - - - - - - - - -
+	Dlea	ParallelIO,a2		; Macro: address the parallel device record.
+	Rjmp	L_Dev.AbortIO		; Macro: invoke the shared abort and wait helper.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	=PARALLEL STATUS
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; Query synchronously, then return IO_PARSTATUS as a zero-extended byte.
+; The parallel include defines bits 0=busy, 1=paper out, 2=printer selected
+; (also serial ring indicator on A500/A2000), and 3=direction (0=read, 1=write).
+; This query reuses the IORequest without initializing IO_LENGTH or IO_DATA here.
+	Lib_Par	FnParallelStatus	; Macro: define the PARALLEL STATUS function.
+; - - - - - - - - - - - - -
+	Dlea	ParallelIO,a2		; Macro: address the parallel device record.
+	Rjsr	L_Dev.GetIO		; Macro: require an open device and return its IORequest.
+	moveq	#PDCMD_QUERY,d0		; Select the parallel-device query command.
+	Rjsr	L_Dev.DoIO		; Macro: execute synchronously or report an error.
+	moveq	#0,d3			; Clear the integer result.
+	move.l	(a2),a1			; Reload the IORequest pointer.
+	move.b	$34(a1),d3		; Copy IO_PARSTATUS at offset $34 into the low byte.
+	Ret_Int				; Macro: return the integer in D3.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	=PARALLEL ERROR
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; Return the IORequest's current error byte without issuing a new command.
+; It is zero-extended, so negative signed-byte errors appear as 128-255.
+	Lib_Par	FnParallelError		; Macro: define the PARALLEL ERROR function.
+; - - - - - - - - - - - - -
+	Dlea	ParallelIO,a2		; Macro: address the parallel device record.
+	Rjsr	L_Dev.GetIO		; Macro: require an open device and return its IORequest.
+	moveq	#0,d3			; Clear the integer result.
+	move.l	(a2),a1			; Reload the IORequest pointer.
+	move.b	IO_ERROR(a1),d3		; Copy the error byte into the low byte.
+	Ret_Int				; Macro: return the integer in D3.
+
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	=PARALLEL INPUT$(long[,stop])
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; The one-argument form receives the requested length in D3. It clears the
+; request's EOF-mode flag without issuing a separate SETPARAMS here.
+	Lib_Par	FnParallelInput1	; Macro: define the one-argument entry.
+; - - - - - - - - - - - - -
+	Dlea	ParallelIO,a2		; Macro: address the parallel device record.
+	Rjsr	L_Dev.GetIO		; Macro: require an open device and return its IORequest.
+	bclr	#PARB_EOFMODE,IO_PARFLAGS(a1)	; Clear EOF mode in the request.
+	move.l	d3,-(a3)		; Push the requested length for the shared read.
+	Rbra	L_ParInput		; Macro: continue with the shared read.
+; - - - - - - - - - - - - -
+; The two-argument form receives the stop value in D3 and the length on A3.
+; Only the low stop byte is used. SETPARAMS is sent if EOF mode was clear
+; or the first termination byte differs; the other seven are not compared.
+; Parameter changes occur before the shared length validation.
+	Lib_Par	FnParallelInput2	; Macro: define the two-argument entry.
+; - - - - - - - - - - - - -
+	Dlea	ParallelIO,a2		; Macro: address the parallel device record.
+	Rjsr	L_Dev.GetIO		; Macro: require an open device and return its IORequest.
+	bset	#PARB_EOFMODE,IO_PARFLAGS(a1)	; Enable EOF mode; test the previous bit.
+	beq.s	.Set			; Previously clear: update parameters.
+	cmp.b	IO_PTERMARRAY(a1),d3	; Compare the stop byte with the first termination byte.
+	beq.s	.Skip			; Equal: skip updating parameters.
+.Set	moveq	#7,d0			; Initialize an eight-iteration DBRA counter.
+	lea	IO_PTERMARRAY(a1),a0	; Address the eight-byte termination array.
+.Loop	move.b	d3,(a0)+		; Store the stop byte in the next entry.
+	dbra	d0,.Loop		; Repeat for all eight entries.
+	moveq	#PDCMD_SETPARAMS,d0	; Select the parallel-device parameter command.
+	Rjsr	L_Dev.DoIO		; Macro: apply synchronously or report an error.
+.Skip	Rbra	L_ParInput		; Macro: continue with the shared read.
+; - - - - - - - - - - - - -
+; Accept lengths 1 through String_Max-1 ($FFBF). The returned string's
+; length is set before reading and is not adjusted from IO_ACTUAL if the
+; device reports a shorter successful read; actual device behavior is unverified.
+; LEA sign-extends D3.W: lengths 32766 through 65471 calculate a negative
+; index and set HiChaine before the allocation start. Runtime impact is unverified.
+	Lib_Def	ParInput		; Shared parallel string-read helper.
+; - - - - - - - - - - - - -
+	move.l	(a3)+,d4		; Pop the requested length.
+	Rble	L_IOFonc		; Macro: reject zero and negative lengths.
+	cmp.l	#String_Max,d4		; Compare as unsigned with the string limit.
+	Rbcc	L_IOFonc		; Macro: reject lengths at or above the limit.
+* Ask for string space...
+	movem.l	a1/a2,-(sp)		; Save the IORequest and device record.
+	move.l	d4,d3			; Copy the requested length.
+	and.l	#$FFFE,d3		; Round the length down to an even value.
+	addq.w	#2,d3			; Add two to the rounded low word.
+	Rjsr	L_Demande		; Macro: request string space; normal return gives A0/A1 its start.
+	lea	2(a1,d3.w),a1		; Calculate the high-water mark with a signed word index.
+	move.l	a1,HiChaine(a5)		; Store the string-space high-water mark.
+	movem.l	(sp)+,a1/a2		; Restore the IORequest and device record.
+* Send to device...
+	move.l	a0,d3			; Return the new string's length-word address.
+	move.w	d4,(a0)+		; Store the requested length and advance to its data.
+	move.l	a0,IO_DATA(a1)		; Point the request to the string data.
+	move.l	d4,IO_LENGTH(a1)	; Request the specified number of bytes.
+	moveq	#CMD_READ,d0		; Select the standard device read command.
+	Rjsr	L_Dev.DoIO		; Macro: read synchronously or report an error.
+	Ret_String			; Macro: return the string pointer in D3.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	Jump to illegal function call
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+	Lib_Def	IOFonc
+; - - - - - - - - - - - - -
+	moveq	#23,d0			* Illegal function call
+	Rjmp	L_Error
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	Even if you do not have error messages, you MUST
+;	leave TWO routines empty at the end...
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; These numbered labels reserve the two extension-error routine slots.
+; Lib_Empty emits no instructions; consecutive labels have the same address.
+	Lib_Empty			; Macro: define the first empty numbered label.
+	Lib_Empty			; Macro: define the second empty numbered label.
+; - - - - - - - - - - - - -
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 	Finish the library
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+	Lib_End				; Macro: define the terminating numbered label.
+; - - - - - - - - - - - - -
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 		TITLE OF THE EXTENSION
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+C_Title	dc.b	"AMOSPro IO Devices Extension V "	; Human-readable title prefix.
+	Version				; Macro: emit the version string and its NUL.
+	dc.b	0,"$VER: "		; Additional NUL and version-tag prefix.
+	Version				; Macro: emit the version string and its NUL.
+	dc.b	0			; Additional NUL byte.
+	Even				; Align the following data to an even address.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;		END OF THE EXTENSION
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+C_End		dc.w	0		; End label used by the title-section length in the header.
+		even			; Align the end of the extension.

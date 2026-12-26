@@ -1,0 +1,440 @@
+*********************************************************************
+*
+*  Published under the MIT Licence
+*
+*  Copyright (c) 1992 Europress Software
+*  Copyright (c) 2020 Francois Lionet
+*
+*  Permission is hereby granted, free of charge, to any person
+*  obtaining a copy of this software and associated documentation
+*  files (the "Software"), to deal in the Software without
+*  restriction, including without limitation the rights to use,
+*  copy, modify, merge, publish, distribute, sublicense, and/or
+*  sell copies of the Software, and to permit persons to whom the
+*  Software is furnished to do so, subject to the following
+*  conditions:
+*
+*  The above copyright notice and this permission notice shall be
+*  included in all copies or substantial portions of the Software.
+*
+*  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+*  EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+*  OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+*  NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+*  HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+*  WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+*  ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR
+*  THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+*
+*********************************************************************
+*		EQUATES GRAPHIC FUNCTIONS AMOS
+*********************************************************************
+; These assembler macros calculate equates, not runtime allocations.
+; RwReset starts Count at zero; Rl, Rw and Rb decrement it by the size of
+; \2 longwords, words or bytes and define T_\1 at the resulting offset.
+; Subsequent declarations use these negative offsets relative to A5; no
+; alignment padding or bounds checks are inserted by the macros.
+RwReset		MACRO				; Define the offset-counter reset macro
+Count		SET	0			; Set the assembler-time counter to zero
+		ENDM				; End the macro definition
+Rl		MACRO				; Define the longword-offset macro
+Count		SET	Count-4*(\2)		; Subtract four bytes per requested longword
+T_\1		equ	Count			; Define T_<name> at the new offset
+		ENDM				; End the macro definition
+Rw		MACRO				; Define the word-offset macro
+Count		SET	Count-2*(\2)		; Subtract two bytes per requested word
+T_\1		equ	Count			; Define T_<name> at the new offset
+		ENDM				; End the macro definition
+Rb		MACRO				; Define the byte-offset macro
+Count		SET	Count-(\2)		; Subtract the requested number of bytes
+T_\1		equ	Count			; Define T_<name> at the new offset
+		ENDM				; End the macro definition
+; GfxA5 calls graphics.library at the supplied vector offset \1. The caller
+; supplies the arguments required by that particular library function.
+; A5 must address the AMOS data area and T_GfxBase(a5) must hold a valid
+; graphics.library base; neither is checked here. D0, D1, A0, A1 and A6 are
+; restored after the call, so any result in those registers is discarded.
+; Memory effects remain; other registers follow the called function's ABI.
+; MOVEM does not alter condition codes, so the final flags are those left by
+; the call. Individual vector signatures and results depend on \1.
+GfxA5		MACRO				; Define the graphics-library call macro
+		movem.l	d0-d1/a0-a1/a6,-(sp)	; Save the caller's five registers
+		move.l	T_GfxBase(a5),a6	; Load the graphics.library base into A6
+		jsr	\1(a6)			; Call the supplied vector with caller-provided arguments
+		movem.l	(sp)+,d0-d1/a0-a1/a6	; Restore registers, including D0
+		ENDM				; End the macro definition
+
+***************************************************************
+
+		RwReset
+
+***************************************************************
+*		VECTEURS / VECTORS
+***************************************************************
+; Following RwReset, each macro defines an offset from the AMOS work base;
+; no storage or initialization is emitted by these declarations. The work
+; base is commonly held in A5, or obtained from W_Base when A5 is a window.
+		Rl	SyVect,1		; T_SyVect = -4: system-service jump-table pointer
+		Rl	EcVect,1		; T_EcVect = -8: screen-service jump-table pointer
+		Rl	WiVect,1		; T_WiVect = -12: window-service jump-table pointer
+
+***************************************************************
+*		ADRESSES AMOS / COMPILER / AMOS / COMPILER ADDRESSES
+***************************************************************
+; The direct uses of T_JError, T_CompJmp and T_Future are not established in
+; the traced paths; their names alone do not prove their runtime purpose.
+		Rl	JError,1		; T_JError = -16: longword slot
+		Rl	CompJmp,1		; T_CompJmp = -20: longword slot
+		Rw	AMOState,1		; T_AMOState = -22: program-state word read by PRG STATE
+		Rb	WFlags,1		; T_WFlags = -23: window/system software flags
+		Rb	Future,1		; T_Future = -24: byte slot
+
+***************************************************************
+*		Gestions AMOS Multiples / Multiple AMOS management
+***************************************************************
+		Rl	MyTask,1		; T_MyTask = -28: saved AMOS task pointer
+		Rw	Inhibit,1		; T_Inhibit = -30: input-processing inhibit state
+		Rw	OldDma,1		; T_OldDma = -32: saved Amiga DMA control state
+
+***************************************************************
+*		FENETRES / WINDOWS
+***************************************************************
+* Jeu de caracteres par defaut / Default character set
+		Rl	JeuDefo,1		; T_JeuDefo = -36: default character-set buffer pointer
+* Fonction REPETER / REPEAT function
+WiRepL		equ	80			; Set the repeat-buffer capacity to 80 bytes
+		Rw	WiRep,1			; T_WiRep = -38: repeat-recording state
+; T_WiRepAd reserves two longwords. Repete uses the first as its current
+; buffer cursor; the purpose of the second is not established here.
+		Rl	WiRepAd,2		; T_WiRepAd = -46: two-longword area
+		Rb	WiRepBuf,WiRepL		; T_WiRepBuf = -126: repeat data buffer
+* Fonction ENCADRER / Frame function
+		Rw	WiEncDX,1		; T_WiEncDX = -128: saved horizontal frame anchor
+		Rw	WiEncDY,1		; T_WiEncDY = -130: saved vertical frame anchor
+
+
+***************************************************************
+*		INTER VBL / VBL interrupt
+***************************************************************
+; The VBL handler increments both longwords and decrements EveCpt; the
+; interpreter reloads EveCpt when an enabled EVERY event becomes due.
+		Rl	VblCount,1		; T_VblCount = -134: VBL count
+		Rl	VblTimer,1		; T_VblTimer = -138: VBL timer
+		Rw	EveCpt,1		; T_EveCpt = -140: EVERY countdown word
+
+***************************************************************
+*		FLAG AMOS/WORKBENCH
+***************************************************************
+; These declarations continue Count from the preceding VBL fields. Offsets
+; are relative to the AMOS work base; the macros do not allocate storage.
+; AMOSHere is accessed as two bytes: front state at its address and a
+; requester/flip-in-progress marker at the following byte.
+		Rw	AMOSHere,1		; T_AMOSHere = -142: front and flip-state bytes
+		Rw	NoFlip,1		; T_NoFlip = -144: inhibits AMIGA-A switching when nonzero
+		Rw	DevHere,1		; T_DevHere = -146: input.device handler-installed state
+		Rw	DiscIn,1			; T_DiscIn = -148: disk-insertion state
+
+***************************************************************
+*		GESTION ECRANS / SCREEN MANAGEMENT
+***************************************************************
+
+*************** Variables gestion / Management variables
+EcMax:		equ 	12			; Number of internal screen-address slots
+		Rw	DefWX,1			; T_DefWX = -150: default display X origin
+		Rw	DefWY,1			; T_DefWY = -152: default display Y origin
+		Rw	DefWX2,1		; T_DefWX2 = -154: alternate wide-screen X origin
+		Rw	DefWY2,1		; T_DefWY2 = -156: alternate tall-screen Y origin
+		Rl	EcCourant,1		; T_EcCourant = -160: current screen-descriptor pointer
+		Rw	EcFond,1		; T_EcFond = -162: background colour word
+		Rw	EcYAct,1		; T_EcYAct = -164: screen recalculation/change state
+		Rw	EcYMax,1		; T_EcYMax = -166: maximum display Y
+		Rw	Actualise,1		; T_Actualise = -168: pending update/event flags
+		Rl	ChipBuf,1		; T_ChipBuf = -172: CHIP graphics scratch-buffer pointer
+
+***************	Buffer de calculs des ecrans / Screen calculation buffer
+		Rw	EcBuf,128		; T_EcBuf = -428: 128-word screen-slice workspace
+
+*************** Table des NUMEROS ---> ADRESSES / Screen number-to-address table
+		Rl	EcAdr,EcMax		; T_EcAdr = -476: 12 screen-descriptor pointer slots
+
+*************** Table de priorite / Priority table
+		Rl	EcPri,EcMax+1		; T_EcPri = -528: 13 longwords for screen-priority entries
+
+*************** FLASHEUR / Flash processor
+FlMax:		equ 	16			; Maximum number of flash records
+LFlash:		equ 	2+2+4+2+16*4+2		; Size of one flash record: 76 bytes
+; NbFlash's first byte is the active-slot count; its second byte is used
+; to inhibit flash processing during updates.
+		Rw	NbFlash,1		; T_NbFlash = -530: flash count and inhibit bytes
+		Rb	TFlash,LFlash*FlMax	; T_TFlash = -1746: 16 records, 1216 bytes total
+
+*************** SHIFTER
+LShift:		equ 	2+2+4+2+2+2		; Size of the colour-shift record: 14 bytes
+		Rb	TShift,LShift		; T_TShift = -1760: colour-shift state record
+
+*************** FADER
+		Rw	FadeFlag,1		; T_FadeFlag = -1762: active/remaining fade-entry state
+		Rw	FadeNb,1		; T_FadeNb = -1764: fade-entry DBRA count
+		Rw	FadeCpt,1		; T_FadeCpt = -1766: interval countdown
+		Rw	FadeVit,1		; T_FadeVit = -1768: interval reload value
+		Rl	FadePal,1		; T_FadePal = -1772: current screen-palette pointer
+		Rl	FadeCop,1		; T_FadeCop = -1776: screen Copper-marker pointer
+		Rb	FadeCol,8*32		; T_FadeCol = -2032: up to 32 eight-byte fade records
+
+***************************************************************
+*		GESTION COPPER / COPPER MANAGEMENT
+***************************************************************
+; These offsets continue from T_FadeCol = -2032. The Copper and CHIP-memory
+; details describe the original Amiga implementation, not a Windows design.
+EcTCop		equ  	1024			; Bytes allocated for the screen-list work buffer
+		Rl	EcCop,1			; T_EcCop = -2036: screen-list work-buffer pointer
+		Rw	Cop255,1		; T_Cop255 = -2038: high-line wait marker emitted
+		Rl	CopLogic,1		; T_CopLogic = -2042: logical/build Copper-list pointer
+		Rl	CopPhysic,1		; T_CopPhysic = -2046: physical/display list pointer
+		Rw	CopON,1			; T_CopON = -2048: automatic Copper generation state
+		Rl	CopPos,1		; T_CopPos = -2052: direct-Copper write cursor
+		Rl	CopLong,1		; T_CopLong = -2056: byte length of each Copper list
+
+* Rainbows
+NbRain		equ	4			; Number of rainbow records
+; RsReset and rs define record-relative offsets, independently of Count.
+; RainLong is the offset after RnI, so it is the 24-byte record stride;
+; its own rs.w advances the assembler counter but is not part of that stride.
+		RsReset				; Begin the rainbow record layout at offset 0
+RnDY		rs.w	1			; +0: calculated display start Y
+RnFY		rs.w	1			; +2: calculated end Y
+RnTY		rs.w	1			; +4: target Y size
+RnBase		rs.w	1			; +6: validated colour-buffer base index
+RnColor		rs.w	1			; +8: selected palette colour index
+RnLong		rs.w	1			; +10: allocated colour-buffer length in bytes
+RnBuf		rs.l	1			; +12: colour-buffer pointer
+RnAct		rs.w	1			; +16: first byte holds pending update bits
+RnX		rs.w	1			; +18: requested base index
+RnY		rs.w	1			; +20: requested start Y
+RnI		rs.w	1			; +22: requested size; negative means not displayed
+RainLong	rs.w	1			; +24: record stride, not an additional record field
+		Rb	RainTable,RainLong*NbRain ; T_RainTable = -2152: four records, 96 bytes
+		Rw	RainBow,1		; T_RainBow = -2154: rainbow output/count state
+		Rw	OldRain,1		; T_OldRain = -2156: state saved when hiding rainbows
+
+* Marques copper liste / Copper-list markers
+CopL1:		equ 	16*4*2			; 128 bytes per screen marker area
+CopL2:		equ 	16*4			; 64 bytes per additional marker area
+CopML:		equ 	(EcMax*CopL1)+10*CopL2 ; 2176 bytes of marker areas
+		Rb	CopMark,CopML+4		; T_CopMark = -4336: marker areas plus four bytes
+
+* Liste screen swaps / Screen-swap list
+SwapL:		equ 	32			; Byte stride used to traverse swap entries
+; Rl counts longwords: this expression reserves 260 longwords (1040 bytes),
+; even though the swap routines advance between entries by SwapL bytes.
+		Rl	SwapList,SwapL*8+4	; T_SwapList = -5376: deferred screen-swap storage
+
+* Interlaced!
+		Rw	InterInter,1		; T_InterInter = -5378: built interlace output state
+		Rw	InterBit,1		; T_InterBit = -5380: interlace state used by VBL
+; InterPlus stores a screen descriptor and marker pointer in each 8-byte
+; entry; VBL traverses the list until a zero descriptor.
+		Rl	InterList,EcMax*2	; T_InterList = -5476: 24 longwords, 96 bytes
+
+***************************************************************
+*		SPRITES HARD / HARDWARE SPRITES
+***************************************************************
+; Offsets continue from T_InterList = -5476. These fields describe the
+; original Amiga mouse and hardware-sprite machinery, not a Windows design.
+HsNb		equ 	64			; AMOS-managed sprite slots, not 64 hardware channels
+* Limites souris / Mouse limits
+		Rw	MouYMax,1		; T_MouYMax = -5478: maximum high-resolution Y
+		Rw	MouXMax,1		; T_MouXMax = -5480: maximum high-resolution X
+		Rw	MouYMin,1		; T_MouYMin = -5482: minimum high-resolution Y
+		Rw	MouXMin,1		; T_MouXMin = -5484: minimum high-resolution X
+
+* Gestion souris / Mouse management
+; Despite their names, MouYOld controls raw-event handling and MouXOld
+; retains input qualifiers used by the mouse-button routines.
+		Rw	MouYOld,1		; T_MouYOld = -5486: raw mouse-event mode
+		Rw	MouXOld,1		; T_MouXOld = -5488: saved mouse qualifiers
+		Rw	MouHotY,1		; T_MouHotY = -5490: image hotspot Y
+		Rw	MouHotX,1		; T_MouHotX = -5492: image hotspot X
+		Rw	MouseY,1		; T_MouseY = -5494: accumulated high-resolution Y
+		Rw	MouseX,1		; T_MouseX = -5496: accumulated high-resolution X
+		Rw	MouseDY,1		; T_MouseDY = -5498: role not confirmed
+		Rw	MouseDX,1		; T_MouseDX = -5500: role not confirmed
+		Rw	YMouse,1		; T_YMouse = -5502: derived lower-resolution Y
+		Rw	XMouse,1		; T_XMouse = -5504: derived lower-resolution X
+		Rw	OldMk,1			; T_OldMk = -5506: previous mouse-button snapshot
+
+		Rw	MouShow,1		; T_MouShow = -5508: mouse visibility state
+		Rw	MouSpr,1		; T_MouSpr = -5510: mouse-image selector
+		Rw	OMouShow,1		; T_OMouShow = -5512: saved visibility state
+		Rw	OMouSpr,1		; T_OMouSpr = -5514: saved image selector
+		Rl	MouBank,1		; T_MouBank = -5518: mouse-image bank pointer
+		Rl	MouDes,1		; T_MouDes = -5522: current mouse-image descriptor
+		Rw	MouTy,1			; T_MouTy = -5524: mouse-image height
+
+		Rl	SprBank,1		; T_SprBank = -5528: active sprite-bank pointer
+		Rl	HsTBuf,1		; T_HsTBuf = -5532: total sprite-buffer size in bytes
+		Rl	HsBuffer,1		; T_HsBuffer = -5536: allocated CHIP-buffer base
+		Rl	HsLogic,1		; T_HsLogic = -5540: logical sprite-buffer region
+		Rl	HsPhysic,1		; T_HsPhysic = -5544: physical sprite-buffer region
+		Rl	HsInter,1		; T_HsInter = -5548: interlace sprite-buffer region
+		Rl	HsChange,1		; T_HsChange = -5552: pending VBL sprite-data pointer
+		Rl	HsTable,1		; T_HsTable = -5556: 20-byte sprite-record table
+		Rw	HsPMax,1		; T_HsPMax = -5558: sprite placement limit
+		Rw	HsTCol,1		; T_HsTCol = -5560: sprite-column buffer stride
+		Rw	HsNLine,1		; T_HsNLine = -5562: sprite-buffer scan-line count
+; Eight 8-byte position entries are followed by a four-byte terminator.
+		Rl	HsPosition,2*8+1	; T_HsPosition = -5630: 17 longwords, 68 bytes
+
+* Actualisation sprites / Sprite updates
+; HsYAct and HsPAct are offsets within a position entry, not T_HsTAct.
+HsYAct:		equ 	4			; +4: occupied Y boundary for a sprite column
+HsPAct:		equ 	6			; +6: next placement position within that column
+; Each update record has a state word, X, Y and image number, in that order.
+		Rw	HsTAct,4*HsNb		; T_HsTAct = -6142: 64 eight-byte records, 512 bytes
+
+* Structure SPrites / Sprite structure
+; HsTable records have a 20-byte stride. Slots 0-7 are direct; slots 8-63
+; can be chained by Y. The first two words have other uses in direct slots.
+HsPrev:		equ 	0			; +0: previous link in shared-sprite chain
+HsNext:		equ 	2			; +2: next link in shared-sprite chain
+HsX:		equ 	4			; +4: sprite X
+HsY:		equ 	6			; +6: sprite Y
+HsYr:		equ 	8			; +8: adjusted Y used for placement
+HsLien:		equ 	10			; +10: field role not confirmed
+HsImage:	equ 	12			; +12: sprite-image descriptor pointer
+HsControl:	equ 	16			; +16: two hardware-sprite control words
+HsLong:		equ 	20			; Record stride in bytes
+		Rb	SpBase,HsLong+4		; T_SpBase = -6166: 24 bytes; use not confirmed
+
+***************************************************************
+*		BOBS
+***************************************************************
+; Work-base offsets continue from T_SpBase = -6166.
+		Rw	BbMax,1			; T_BbMax = -6168: configured BOB count/limit
+		Rl	BbDeb,1			; T_BbDeb = -6172: ordered BOB-descriptor list head
+		Rl	BbPrio,1		; T_BbPrio = -6176: first BOB priority-table pointer
+		Rl	BbPrio2,1		; T_BbPrio2 = -6180: second priority-table pointer
+		Rl	Priorite,1		; T_Priorite = -6184: priority-screen pointer or zero
+		Rw	PriRev,1		; T_PriRev = -6186: normal/reversed priority setting
+; This declaration is disabled and therefore does not change Count. The
+; separate TRetour in +W.s is a 256-byte sprite-bit-reversal lookup table.
+*		Rb	TRetour,256
+
+***************************************************************
+*		AMAL!
+***************************************************************
+		Rl	AmDeb,1			; T_AmDeb = -6190: AMAL channel-list head
+		Rl	AmFreeze,1		; T_AmFreeze = -6194: saved chain while frozen
+		Rl	AmChaine,1		; T_AmChaine = -6198: active animation chain
+		Rl	AmBank,1		; T_AmBank = -6202: AMAL bank/program context
+		Rw	AmRegs,26		; T_AmRegs = -6254: 26 shared register words, 52 bytes
+; Zero permits the VBL-driven animator; nonzero permits explicit Sync steps.
+		Rw	SyncOff,1		; T_SyncOff = -6256: synchronization mode
+		Rl	AMALSp,1		; T_AMALSp = -6260: tokenizer stack/error context
+		Rw	AmSeed,1		; T_AmSeed = -6262: AMAL random-generator seed
+
+***************************************************************
+*		COLLISIONS
+***************************************************************
+; Shared collision results use 256 indexed bits in 32 bytes.
+		Rl	TColl,8			; T_TColl = -6294: collision-result bit table
+
+***************************************************************
+*		BLOCS / BLOCKS
+***************************************************************
+		Rl	AdCBlocs,1		; T_AdCBlocs = -6298: compressed block-list head
+		Rl	AdBlocs,1		; T_AdBlocs = -6302: uncompressed block-list head
+
+***************************************************************
+*		SYSTEME / SYSTEM
+***************************************************************
+; Offsets continue from T_AdBlocs = -6302. Amiga library bases, structures,
+; interrupts and device requests are historical dependencies, not a Windows
+; implementation choice.
+		Rl	GPile,1			; T_GPile = -6306: saved general stack pointer
+		Rl	IntBase,1		; T_IntBase = -6310: intuition.library base
+		Rl	IntScreen,1		; T_IntScreen = -6314: temporary Intuition screen
+		Rl	GfxBase,1		; T_GfxBase = -6318: graphics.library base
+		Rl	LayBase,1		; T_LayBase = -6322: layers.library base
+		Rl	FntBase,1		; T_FntBase = -6326: diskfont.library base
+		Rl	DefaultFont,1		; T_DefaultFont = -6330: default TextFont pointer
+		Rl	Stopped,1		; T_Stopped = -6334: stopped-task name pointer
+		Rl	OldName,1		; T_OldName = -6338: original task-name pointer
+		Rl	WVersion,1		; T_WVersion = -6342: version stored/tested as a word
+		Rl	RastPort,1		; T_RastPort = -6346: current screen RastPort
+		Rl	Libre3,1		Libre! / Free! ; T_Libre3 = -6350: reserved longword
+		Rl	FontInfos,1		; T_FontInfos = -6354: font-information buffer
+		Rw	FontILong,1		; T_FontILong = -6356: font-information buffer length
+		Rw	PaPeek,1		; T_PaPeek = -6358: menu/peek state
+		Rl	SaveZo,1		; T_SaveZo = -6362: saved screen zone-table pointer
+		Rw	SaveNZo,1		; T_SaveNZo = -6364: saved screen zone count
+* Sauvegarde du BitMap / Bitmap save
+		Rb	Libre4,40		Libre! / Free! ; T_Libre4 = -6404: reserved 40 bytes
+* Sauvegarde de la fonte systeme / System font save
+		Rb	Libre5,14+4		Libre! / Free! ; T_Libre5 = -6422: reserved 18 bytes
+* Interrupt VBL / VBL interrupt
+Lis		equ	$16			; 22-byte interrupt structure
+Lio		equ	$30			; 48-byte offset to the input reply-port area
+Lmsg		equ	$20			; 32-byte component of the input work-area size
+		Rb	VBL_Is,Lis		; T_VBL_Is = -6444: VBL interrupt-server structure
+* Interrupt clavier / Keyboard interrupt
+		Rb	IoDevice,Lio+Lmsg+8	; T_IoDevice = -6532: 88-byte input-device work area
+		Rb	Interrupt,Lis		; T_Interrupt = -6554: input-handler interrupt node
+* Buffer clavier / Keyboard buffer
+ClLong		equ 	32*3			; 96 bytes, 32 three-byte ring positions
+FFkLong		equ 	24			; Bytes per function-key definition
+		Rl	ClAsc,1			; T_ClAsc = -6558: current keyboard value; role not fully traced
+		Rw	ClFlag,1		; T_ClFlag = -6560: keyboard status; first byte cleared on reset
+		Rw	ClQueue,1		; T_ClQueue = -6562: keyboard ring read offset
+		Rw	ClTete,1		; T_ClTete = -6564: keyboard ring write offset
+		Rb	ClShift,4		; T_ClShift = -6568: shift state and adjacent bytes
+		Rb	ClTable,12		; T_ClTable = -6580: pressed-key bit table
+; Ring records contain shift state, raw key and ASCII, one byte each.
+		Rb	ClBuffer,ClLong		; T_ClBuffer = -6676: 96-byte keyboard ring
+		Rl	ClLast,1		; T_ClLast = -6680: last/current key compatibility state
+		Rb	TFF2,10*FFkLong		; T_TFF2 = -6920: ten 24-byte function-key records
+		Rb	TFF1,10*FFkLong		; T_TFF1 = -7160: ten 24-byte function-key records
+
+*************** Memory check
+		Rl	MemList,1		; T_MemList = -7164: allocation-tracking list pointer
+		Rl	MemFlush,1		; T_MemFlush = -7168: memory-flush callback-list head
+
+*************** Custom AMIGA-A
+		Rb	AmigA_Rien,1		; T_AmigA_Rien = -7169: byte role not confirmed
+		Rb	AmigA_Shifts,1		; T_AmigA_Shifts = -7170: required modifier mask
+		Rb	AmigA_Ascii2,1		; T_AmigA_Ascii2 = -7171: alternate ASCII match
+		Rb	AmigA_Ascii1,1		; T_AmigA_Ascii1 = -7172: primary ASCII match
+
+*************** Compteur FakeEvent / Fake-event counter
+		Rw	FakeEventCpt,1		; T_FakeEventCpt = -7174: synthetic-event countdown
+
+*************** Sauvegarde de l'ecran / Screen-state save
+		Rb	EcSave,64		; T_EcSave = -7238: 64-byte graphics-state save area
+
+*************** REQUESTER
+; ScAdr is reused for the requester screen and for a previous vector during
+; Workbench routing; Req_Pos can also temporarily hold a requester result.
+		Rl	ScAdr,1			; T_ScAdr = -7242: requester address/work pointer
+		Rl	Datas,1			; T_Datas = -7246: role not confirmed
+		Rl	PrevAuto,1		; T_PrevAuto = -7250: previous AutoRequest vector
+		Rl	PrevEasy,1		; T_PrevEasy = -7254: previous EasyRequest vector
+
+		Rw	Req_Sx,1		; T_Req_Sx = -7256: requester width
+		Rw	Req_Sy,1		; T_Req_Sy = -7258: requester height/Y work
+		Rl	Req_Pos,1		; T_Req_Pos = -7262: positive text pointer/result work
+		Rl	Req_Neg,1		; T_Req_Neg = -7266: negative text pointer
+
+		Rl	Req_IDCMP,1		; T_Req_IDCMP = -7270: requester IDCMP/mode flags
+		Rw	ReqFlag,1		; T_ReqFlag = -7272: requester routing mode
+		Rw	ReqOld,1		; T_ReqOld = -7274: saved AMOS-front state
+		Rw	DOld,1			; T_DOld = -7276: previous disk state
+		Rw	TxtCx,1			; T_TxtCx = -7278: current formatted text column
+		Rw	TxtMaxCx,1		; T_TxtMaxCx = -7280: maximum formatted text width
+		Rw	TxtCy,1			; T_TxtCy = -7282: formatted text row/count
+		Rw	ReqOldScreen,1		; T_ReqOldScreen = -7284: saved screen number
+		Rw	Req_On,1		; T_Req_On = -7286: requester-active/reentrancy state
+
+*************** Longueur de la structure W.S / W.S structure length
+		Rb	L_Trp,4			; T_L_Trp = -7290: final four bytes; role not confirmed
+L_Trappe	equ	-Count			; Total work-area length: 7290 bytes
+***********************************************************

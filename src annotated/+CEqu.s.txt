@@ -1,0 +1,274 @@
+;---------------------------------------------------------------------
+;   ***  ***  **   ** ****  **** **    **    **   **   **  ***   ***
+;  **   ** ** *** *** ** **  **  **    **   ****  *** *** ** ** **
+;  **   ** ** ** * ** ** **  **  **   **   **  ** ** * ** ** **  ***
+;  **   ** ** **   ** ****   **  **        ****** **   ** ** **    **
+;  **   ** ** **   ** **     **  **        **  ** **   ** ** ** *  **
+;   ***  ***  **   ** **    **** ****      **  ** **   **  ***   ***
+;---------------------------------------------------------------------
+; EQUATES
+;---------------------------------------------------------------------
+;
+;  Published under the MIT Licence
+;
+;  Copyright (c) 1992 Europress Software
+;  Copyright (c) 2020 Francois Lionet
+;
+;  Permission is hereby granted, free of charge, to any person
+;  obtaining a copy of this software and associated documentation
+;  files (the "Software"), to deal in the Software without
+;  restriction, including without limitation the rights to use,
+;  copy, modify, merge, publish, distribute, sublicense, and/or
+;  sell copies of the Software, and to permit persons to whom the
+;  Software is furnished to do so, subject to the following
+;  conditions:
+;
+;  The above copyright notice and this permission notice shall be
+;  included in all copies or substantial portions of the Software.
+;
+;  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+;  EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+;  OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+;  NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+;  HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+;  WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+;  ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR
+;  THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+;
+;---------------------------------------------------------------------
+; Special records are recognized while library routines are relocated or
+; copied: $FE is followed by an operation nibble and the marker nibble $1.
+; The payload markers below distinguish record forms; they are not themselves
+; executable calls. See +B.s GRou10/GRouJ and compiler +APComp.s LRou10/LRouJ.
+C_Code1		equ	$FE			; First byte of a special-record prefix
+C_Code2		equ	$01			; Required low nibble of the second prefix byte
+C_CodeD		equ	$6543			; RDATA payload marker
+C_CodeInst	equ	$6545			; Ret_Inst payload marker, used by compiler loader
+C_CodeJ		equ	$F7			; Direct library/extension jump or call marker
+C_CodeT		equ	$F5			; Main-library table call/jump or LEA marker
+
+CiJSR		equ	$4EB9			; 68000 JSR absolute-long opcode word
+CiJMP		equ	$4EF9			; 68000 JMP absolute-long opcode word
+CodeR		equ	$8F			; Code constant; current use not confirmed
+
+; Function return convention: D2 identifies the returned parameter type.
+; The compiler may replace a recognized trailing typed-return template with
+; RTS; the interpreter needs the type value. These macros do not set the value.
+Ret_Int		MACRO				; Return an integer type
+		moveq	#0,d2			; D2 = integer type code
+		rts				; Return to the caller
+		ENDM				; End macro
+Ret_Float	MACRO				; Return a floating-point type
+		moveq	#1,d2			; D2 = floating-point type code
+		rts				; Return to the caller
+		ENDM				; End macro
+Ret_String	MACRO				; Return a string type
+		moveq	#2,d2			; D2 = string type code
+		rts				; Return to the caller
+		ENDM				; End macro
+
+; The following macros emit six-byte relocation records, not immediate
+; executable instructions: prefix, $F5, selector and a word routine ID \1.
+; Interpreter relocation turns selectors 0-7 into a main-library table lookup
+; through A4 followed by JMP/JSR through the selected address register. The
+; compiler instead emits a direct relocatable main-library JMP/JSR.
+; Rlea selectors 8-15 request the resolved address in A0-A7. The macros do
+; not validate the supplied register number \2.
+Rjmpt		MACRO				; Table jump using A0 in interpreter
+		dc.b	C_Code1,0*16+C_Code2	; Prefix $FE,$01: jump operation
+		dc.b	C_CodeT,0		; Table form, selector 0
+		dc.w	\1			; Main-library routine ID
+		ENDM				; End six-byte record
+Rjsrt		MACRO				; Table subroutine call using A0 in interpreter
+		dc.b	C_Code1,1*16+C_Code2	; Prefix $FE,$11: call operation
+		dc.b	C_CodeT,0		; Table form, selector 0
+		dc.w	\1			; Main-library routine ID
+		ENDM				; End six-byte record
+RjsrtR		MACRO				; Table call using address register \2
+		dc.b	C_Code1,1*16+C_Code2	; Prefix $FE,$11: call operation
+		dc.b	C_CodeT,\2		; Table form and register selector
+		dc.w	\1			; Main-library routine ID
+		ENDM				; End six-byte record
+RjmptR		MACRO				; Table jump using address register \2
+		dc.b	C_Code1,0*16+C_Code2	; Prefix $FE,$01: jump operation
+		dc.b	C_CodeT,\2		; Table form and register selector
+		dc.w	\1			; Main-library routine ID
+		ENDM				; End six-byte record
+Rlea		MACRO				; Load a main-library routine address into A\2
+		dc.b	C_Code1,1*16+C_Code2	; Prefix $FE,$11: dispatch through the call slot
+		dc.b	C_CodeT,8+\2		; Table marker and LEA register selector
+		dc.w	\1			; Main-library routine ID
+		ENDM				; End six-byte record
+; Direct calls/jumps emit six-byte records: prefix, $F7, library slot and
+; routine ID \1. Slot 0 selects the main library; \2 selects a slot for L
+; forms. The loader checks for slots below 27 and resolves the routine; the
+; compiler emits an absolute-long instruction with a relocatable reference.
+; These macros themselves do not check the slot or routine ID.
+Rjmp		MACRO				; Jump to a main-library routine
+		dc.b	C_Code1,0*16+C_Code2	; Prefix $FE,$01: jump
+		dc.b	C_CodeJ,0		; Direct form, library slot 0
+		dc.w	\1			; Target routine ID
+		ENDM				; End six-byte record
+Rjsr		MACRO				; Call a main-library routine
+		dc.b	C_Code1,1*16+C_Code2	; Prefix $FE,$11: subroutine call
+		dc.b	C_CodeJ,0		; Direct form, library slot 0
+		dc.w	\1			; Target routine ID
+		ENDM				; End six-byte record
+Ljmp		MACRO				; Jump to a routine in library slot \2
+		dc.b	C_Code1,0*16+C_Code2	; Prefix $FE,$01: jump
+		dc.b	C_CodeJ,\2		; Direct form and selected library slot
+		dc.w	\1			; Target routine ID
+		ENDM				; End six-byte record
+Ljsr		MACRO				; Call a routine in library slot \2
+		dc.b	C_Code1,1*16+C_Code2	; Prefix $FE,$11: subroutine call
+		dc.b	C_CodeJ,\2		; Direct form and selected library slot
+		dc.w	\1			; Target routine ID
+		ENDM				; End six-byte record
+; Branch forms are four-byte records: operation prefix and a word routine ID
+; \1 in the current library. The interpreter resolves these to word-displacement
+; branches; the compiler emits a branch and patches its displacement later.
+; Interpreter relocation traps when the displacement is at or beyond either
+; bound -32766 or 32766. The macros do not check the target or distance.
+Rbra		MACRO				; Unconditional branch
+		dc.b	C_Code1,2*16+C_Code2	; Prefix $FE,$21: BRA
+		dc.w	\1			; Current-library routine ID
+		ENDM				; End four-byte record
+Rbsr		MACRO				; Branch to subroutine
+		dc.b	C_Code1,3*16+C_Code2	; Prefix $FE,$31: BSR
+		dc.w	\1			; Current-library routine ID
+		ENDM				; End four-byte record
+Rbeq		MACRO				; Branch if equal / zero flag set
+		dc.b	C_Code1,4*16+C_Code2	; Prefix $FE,$41: BEQ
+		dc.w	\1			; Current-library routine ID
+		ENDM				; End four-byte record
+Rbne		MACRO				; Branch if not equal / zero flag clear
+		dc.b	C_Code1,5*16+C_Code2	; Prefix $FE,$51: BNE
+		dc.w	\1			; Current-library routine ID
+		ENDM				; End four-byte record
+Rbcs		MACRO				; Branch if carry set
+		dc.b	C_Code1,6*16+C_Code2	; Prefix $FE,$61: BCS
+		dc.w	\1			; Current-library routine ID
+		ENDM				; End four-byte record
+Rbcc		MACRO				; Branch if carry clear
+		dc.b	C_Code1,7*16+C_Code2	; Prefix $FE,$71: BCC
+		dc.w	\1			; Current-library routine ID
+		ENDM				; End four-byte record
+; These continue the four-byte current-library branch records above.
+Rblt		MACRO				; Branch if signed less than
+		dc.b	C_Code1,8*16+C_Code2	; Prefix $FE,$81: BLT
+		dc.w	\1			; Current-library routine ID
+		ENDM				; End four-byte record
+Rbge		MACRO				; Branch if signed greater than or equal
+		dc.b	C_Code1,9*16+C_Code2	; Prefix $FE,$91: BGE
+		dc.w	\1			; Current-library routine ID
+		ENDM				; End four-byte record
+Rbls		MACRO				; Branch if unsigned lower or same
+		dc.b	C_Code1,10*16+C_Code2	; Prefix $FE,$A1: BLS
+		dc.w	\1			; Current-library routine ID
+		ENDM				; End four-byte record
+Rbhi		MACRO				; Branch if unsigned higher
+		dc.b	C_Code1,11*16+C_Code2	; Prefix $FE,$B1: BHI
+		dc.w	\1			; Current-library routine ID
+		ENDM				; End four-byte record
+Rble		MACRO				; Branch if signed less than or equal
+		dc.b	C_Code1,12*16+C_Code2	; Prefix $FE,$C1: BLE
+		dc.w	\1			; Current-library routine ID
+		ENDM				; End four-byte record
+Rbpl		MACRO				; Branch if negative flag clear
+		dc.b	C_Code1,13*16+C_Code2	; Prefix $FE,$D1: BPL
+		dc.w	\1			; Current-library routine ID
+		ENDM				; End four-byte record
+Rbmi		MACRO				; Branch if negative flag set
+		dc.b	C_Code1,14*16+C_Code2	; Prefix $FE,$E1: BMI
+		dc.w	\1			; Current-library routine ID
+		ENDM				; End four-byte record
+; Rdata emits $FE,$F1,$65,$43. The interpreter replaces the marker with two
+; NOPs and stops scanning the current routine; the compiler also emits two
+; NOPs and copies the remaining routine words without special-code decoding.
+Rdata		MACRO				; Mark data through the end of this routine
+		dc.b	C_Code1,15*16+C_Code2	; Prefix $FE,$F1: data/return marker slot
+		dc.w	C_CodeD			; RDATA payload $6543
+		ENDM				; End four-byte record
+Ret_Inst	MACRO				; Return from an instruction routine
+		rts				; Emit only RTS with the current definition
+; These disabled lines would additionally emit $FE,$F1,$65,$45 after RTS.
+; The compiler's library loader recognizes that marker; +B.s does not handle
+; it in its RDATA branch. They emit nothing while commented out.
+;		dc.b	C_Code1,15*16+C_Code2
+;		dc.w	C_CodeInst
+		ENDM				; End macro
+; Disabled Alea would copy A5 to \2, then add the word at A\1(A5);
+; it emits no instructions in its present commented-out form.
+;Alea		MACRO
+;		move.l	a5,\2
+;		add.w	A\1(a5),\2
+;		ENDM
+*
+; graphics.library vector call \1:
+;   C declaration and argument registers depend on the supplied vector.
+;   A5 addresses the AMOS work area; T_GfxBase(A5) supplies the library base.
+;   A6 is loaded with that base; other inputs and structures are vector-specific.
+;   D0-D7/A0-A6 are restored, so register results are discarded. Memory effects
+;   and the called function's condition codes remain; no vector is selected here.
+GfxC		MACRO				; Call the supplied graphics.library vector
+		movem.l	d0-d7/a0-a6,-(sp)	; Save all data and address registers except SP
+		move.l	T_GfxBase(a5),a6	; Load graphics.library base
+		jsr	\1(a6)			; Call the supplied vector with caller's arguments
+		movem.l	(sp)+,d0-d7/a0-a6	; Restore the saved registers
+		ENDM				; End macro
+
+; Amiga executable hunk memory-selection values; these describe the original
+; output format and do not prescribe Windows allocation or execution.
+Hunk_Public	equ	0			; No CHIP flag; used for public-memory hunks
+Hunk_Chip	equ	$40000000		; CHIP-memory flag in hunk size/type bookkeeping
+
+N_HunkLib	equ	1		Nombre de hunks amos.library / Number of amos.library hunks
+N_HunkSys	equ	9		Nombre de hunks systeme / Number of system hunks
+
+; The normal executable uses fixed hunk indices 0-8; bank hunks start at 9.
+; The compiler calculates the total as N_HunkSys plus the number of banks.
+NH_Header	equ	0		Le header / The header
+NH_Prog		equ	1		Le programme / The program
+NH_Libraries	equ	2		Les librairies / The libraries
+NH_Reloc	equ	3		La relocation / The relocation
+NH_amoslib	equ	4		amos.library	; AMOS runtime-library hunk
+NH_Mouse	equ	5		La mouse.abk / The mouse.abk
+NH_Env		equ	6		L'environement / The environment
+NH_DefaultBank	equ	7		La banque par defaut / The default bank
+NH_ErrorMessage	equ	8		Les messages d'erreur / The error messages
+NH_Banks	equ	9		Debut des banques / Start of the banks
+
+; Header and program flags are separate bit-number namespaces. In the D2
+; launch flags, program flag numbers are used with +16 for the upper word.
+FHead_Run	equ	0			; Subsequent RUN startup
+FHead_Short	equ	1			; Short-memory RUN restoration
+FHead_PRun	equ	2			; PRUN startup
+FHead_Backed	equ	3			; Backstart launch
+
+FPrg_DefRunAcc	equ	0			; Use accessory-style default initialization
+FPrg_Default	equ	1			; Request default-screen initialization
+FPrg_Wb		equ	2			; Workbench option: do not force AMOS to front
+
+; 		Zone de sauvegarde des donn�es short-run / Short-run data save area
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; These assembler-time offsets describe a stack area used during RUN SHORT;
+; the declarations themselves do not allocate it. The original copies do
+; not locally check that the source strings fit their respective fields.
+		RsReset				; Begin the save-area layout at offset 0
+Short_Name	rs.b	128			; +0: NUL-terminated program name, 128 bytes
+Short_Path	rs.b	256			; +128: NUL-terminated current path, 256 bytes
+Short_Command	rs.b	256			; +384: command length word and text, 256 bytes
+Short_Save	equ	__RS			; +640: total stack-area size in bytes
+
+;		Header procedure compilee / Compiled-procedure header
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; The verifier reads this 16-byte header after the compiled-procedure token.
+; Its code is 68000 code; native Windows execution is not implied.
+		RsReset				; Begin a separate header layout at offset 0
+APrg_MathFlags	rs.w	1		0	; Low byte: math flags; high byte: accessory flag
+APrg_Relocation	rs.l	1		2	; Field-relative displacement to relocation stream
+APrg_EndProc	rs.l	1		6	; Field-relative displacement to procedure end
+APrg_OldReloc	rs.l	1		10	; Previously relocated program base address
+		rs.b	16-__RS		Jusqu'� 16 / Up to 16 ; Reserve the remaining two bytes
+APrg_Program	equ	__RS			; +16: first byte of compiled program code
+;---------------------------------------------------------------------

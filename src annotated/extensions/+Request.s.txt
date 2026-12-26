@@ -1,0 +1,203 @@
+;---------------------------------------------------------------------
+;    **   **   **  ***   ***   ****     **    ***  **  ****
+;   ****  *** *** ** ** **     ** **   ****  **    ** **  **
+;  **  ** ** * ** ** **  ***   *****  **  **  ***  ** **
+;  ****** **   ** ** **    **  **  ** ******    ** ** **
+;  **  ** **   ** ** ** *  **  **  ** **  ** *  ** ** **  **
+;  **  ** **   **  ***   ***   *****  **  **  ***  **  ****
+;---------------------------------------------------------------------
+; AMOS Requester handler 2.0
+; By Fran�ois Lionet
+; AMOS - AMOS Pro - AMOS Compiler (c) Europress Software 1990-1992
+; To be used with AMOS Pro 2.0 and over
+;---------------------------------------------------------------------
+;
+;  Published under the MIT Licence
+;
+;  Copyright (c) 1992 Europress Software
+;  Copyright (c) 2020 Francois Lionet
+;
+;  Permission is hereby granted, free of charge, to any person
+;  obtaining a copy of this software and associated documentation
+;  files (the "Software"), to deal in the Software without
+;  restriction, including without limitation the rights to use,
+;  copy, modify, merge, publish, distribute, sublicense, and/or
+;  sell copies of the Software, and to permit persons to whom the
+;  Software is furnished to do so, subject to the following
+;  conditions:
+;
+;  The above copyright notice and this permission notice shall be
+;  included in all copies or substantial portions of the Software.
+;
+;  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+;  EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+;  OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+;  NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+;  HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+;  WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+;  ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR
+;  THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+;
+;---------------------------------------------------------------------
+; Please refer to the +Music.s file for more informations
+;---------------------------------------------------------------------
+
+
+ExtNb		equ	3-1		; Zero-based extension index 2: configured slot 3.
+
+;---------------------------------------------------------------------
+;		Include the files automatically calculated by
+;		Library_Digest.AMOS
+;---------------------------------------------------------------------
+; The size and label includes are generated from this source. The Windows build
+; uses Library_Digest.py; the remaining includes provide shared definitions.
+		Include	"+Request_Size.s"	; Generated Lib_Size function count.
+		Include	"+Request_Labels.s"	; Generated routine identifiers.
+ 		Include	"+AMOS_Includes.s"	; Shared AMOS definitions and macros.
+		Include	"+Version.s"		; Shared version definitions.
+
+; Relocatable section lengths consumed by the AMOS and compiler library loaders.
+Start		dc.l	C_Tk-C_Off	; Function-size table length.
+		dc.l	C_Lib-C_Tk	; Token-table length.
+		dc.l	C_Title-C_Lib	; Library routines and data length.
+		dc.l	C_End-C_Title	; Title and trailing data length.
+		dc.w	0		; Does not set the compiler's always-initialize flag.
+		dc.b	"AP20"		; AMOSPro 2.0 library-format identifier.
+
+;---------------------------------------------------------------------
+;		Creates the pointers to functions
+;---------------------------------------------------------------------
+; MC emits routine lengths in words, not pointers. The loader uses the
+; lengths to construct routine addresses; Lib_Size is generated.
+		MCInit			; Macro: initialize the label counters.
+C_Off					; Start of the routine-size table.
+		REPT	Lib_Size	; Generate one entry per routine.
+		MC			; Macro: emit the next routine length divided by two.
+		ENDR			; End the repeated macro invocations.
+
+******************************************************************
+* 	TOKEN TABLE + Addresses
+
+; TOKEN_START and TOKEN_END are source markers used by Library_Digest.
+; Entries pair instruction and function routine IDs, then encode the name
+; and signature. L_Nul indicates no function routine for these commands.
+; The final name byte has bit 7 set; I is an instruction with no parameters,
+; and -1 ends its definition.
+;		TOKEN_START
+C_Tk		dc.w 	1,0		; Required initial token-table entry.
+		dc.b 	$80,-1		; Empty encoded name and definition terminator.
+		dc.w	L_InRequestOn,L_Nul	; REQUEST ON instruction handler; no function.
+		dc.b	"request o","n"+$80,"I",-1
+		dc.w	L_InRequestOff,L_Nul	; REQUEST OFF instruction handler; no function.
+		dc.b	"request of","f"+$80,"I",-1
+		dc.w	L_InRequestWb,L_Nul	; REQUEST WB instruction handler; no function.
+		dc.b	"request w","b"+$80,"I",-1
+;		TOKEN_END
+		dc.w 	0			; End-of-table word.
+		dc.l	0			Important! / Required trailing zero longword.
+
+
+;---------------------------------------------------------------------
+	Lib_Ini	0			; Macro: initialize the library routine counter to zero.
+;---------------------------------------------------------------------
+
+C_Lib					; Start of the library routine section.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 	COLD START
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; D1.L must contain "APex"; A5 addresses the shared AMOS data area.
+; On success, install Warm as extension slot 2's screen-reset hook and return
+; D0=2 and D1.W=VerNumber. On a signature mismatch, return D0=-1 and A0=0.
+; Library_Init checks the returned extension number against the loaded slot.
+	Lib_Def	Cold			; Macro: define routine 0 and advance the counter.
+; - - - - - - - - - - - - -
+	cmp.l	#"APex",d1			Version 1.10 or over? Check the caller signature.
+	bne.s	BadVer			; Reject a mismatch using the comparison's condition codes.
+	movem.l	a3-a6,-(sp)		; Save A3-A6 on the stack.
+	lea	Warm(pc),a0		; Address the screen-reset callback.
+	move.l	a0,ExtAdr+ExtNb*16+4(a5)	; Store it at offset 4 of this extension's 16-byte slot.
+	movem.l	(sp)+,a3-a6		; Restore A3-A6.
+	moveq	#ExtNb,d0		* NO ERRORS; return zero-based extension index 2.
+	move.w	#VerNumber,d1		* Current version in the low word of D1.
+	rts				; Return to the library initializer.
+; In case this extension is runned on AMOSPro V1.00
+BadVer	moveq	#-1,d0			* Bad version number; report failure.
+	sub.l	a0,a0			; Clear A0; no error-message pointer is returned.
+	rts				; Return without installing the hook.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	SCREEN RESET: back to AMOS requester (Called by AMOSPro)
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+Warm					; Screen-reset callback registered by Cold.
+; - - - - - - - - - - - - -
+	Rbra	L_InRequestOn		; Macro: relocatable branch to the REQUEST ON routine.
+
+;--------------------------------------------------------------------
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 	Leave one empty routine here!
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+	Lib_Empty			; Macro: reserve an empty numbered routine slot.
+; - - - - - - - - - - - - -
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	REQUEST WB
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; All three commands select a mode for later requesters; they do not open one.
+; SyCall uses AMOS system-vector entry 100, whose WRequest_OnOff implementation
+; stores D0.W in T_ReqFlag. Routing depends on display state: a closed
+; Workbench selects the AMOS path, which falls back if AMOS is not in front.
+	Lib_Par	InRequestWb		; Macro: define the numbered parameter entry.
+; - - - - - - - - - - - - -
+	moveq	#1,d0			; Select the Workbench requester mode.
+	SyCall	Request_OnOff		; Macro: load the system vector in A0 and call entry 100.
+	rts				; Return to the caller.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	REQUEST ON
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+	Lib_Par	InRequestOn		; Macro: define the numbered parameter entry.
+; - - - - - - - - - - - - -
+	moveq	#-1,d0			; Select the AMOS requester mode.
+	SyCall	Request_OnOff		; Macro: set the requester mode through entry 100.
+	rts				; Return to the caller.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	REQUEST OFF
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+	Lib_Par	InRequestOff		; Macro: define the numbered parameter entry.
+; - - - - - - - - - - - - -
+	moveq	#0,d0			; Disable the intercepted requesters.
+	SyCall	Request_OnOff		; Macro: set the requester mode through entry 100.
+	rts				; Return to the caller.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	Even if you do not have error messages, you MUST
+;	leave TWO routines empty at the end...
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+	Lib_Empty			; Macro: reserve the first empty end slot.
+	Lib_Empty			; Macro: reserve the second empty end slot.
+; - - - - - - - - - - - - -
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 	Finish the library
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+	Lib_End				; Macro: define the terminating numbered label.
+; - - - - - - - - - - - - -
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 		TITLE OF THE EXTENSION
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+C_Title		dc.b 	"AMOSPro Requester V "	; Human-readable title prefix.
+		Version				; Macro: emit the version string and its NUL.
+		dc.b	0,"$VER: "		; Additional NUL and version-tag prefix.
+		Version				; Macro: emit the version string and its NUL.
+		dc.b	0			; Additional NUL byte.
+		Even				; Align to an even address.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;		END OF THE EXTENSION
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+C_End		dc.w	0			; End label used by the section-length header.
+		even				; Align the end of the extension.

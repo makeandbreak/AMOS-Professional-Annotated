@@ -1,0 +1,1831 @@
+; ______________________________________________________________________________
+; ..............................................................................
+; ...................................................................2222222....
+; ................................................................22222222220...
+; ...................................................222........222222.....222..
+; ..............................................2202222222222..22000............
+; ..................................22000.....20222222222200000200002...........
+; .................................2002202...2222200222.220000000200000000022...
+; ....................220002......22222200..2200002.......2200000...20000000000.
+; ....................22222202....2220000022200000..........200002........200000
+; .....200000.........2222200000222200220000000002..........200002........20000.
+; .....00222202........2220022000000002200002000002........2000002000020000000..
+; ....2222200000.......220002200000002.2000000000000222222000000..2000000002....
+; ....220000200002......20000..200002..220000200000000000000002.......22........
+; ...2220002.2200002....220002...22.....200002..0000000000002...................
+; ...220000..222000002...20000..........200000......2222........................
+; ...000000000000000000..200000..........00002..................................
+; ..220000000022020000002.200002.........22.......______________________________
+; ..0000002........2000000220022.................|
+; .200000............2002........................| AMOS Compiler Extension
+; .200002........................................| For AMOSPro 2.0 and over
+; 220002.........................................|______________________________
+; ______________________________________________________________________________
+;
+;  Published under the MIT Licence
+;
+;  Copyright (c) 1992 Europress Software
+;  Copyright (c) 2020 Francois Lionet
+;
+;  Permission is hereby granted, free of charge, to any person
+;  obtaining a copy of this software and associated documentation
+;  files (the "Software"), to deal in the Software without
+;  restriction, including without limitation the rights to use,
+;  copy, modify, merge, publish, distribute, sublicense, and/or
+;  sell copies of the Software, and to permit persons to whom the
+;  Software is furnished to do so, subject to the following
+;  conditions:
+;
+;  The above copyright notice and this permission notice shall be
+;  included in all copies or substantial portions of the Software.
+;
+;  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+;  EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+;  OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+;  NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+;  HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+;  WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+;  ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR
+;  THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+; ______________________________________________________________________________
+
+;---------------------------------------------------------------------
+;		Include the files automatically calculated by
+;		Library_Digest.AMOS
+;---------------------------------------------------------------------
+; Shared AMOS definitions and version information.
+ 		Include	"+AMOS_Includes.s"
+		Include	"+Version.s"
+; Library_Digest generates the function count and function-number labels from
+; this source. A Python version is available as c/Library_Digest.py in
+; amos-built-on-windows.
+		Include	"+Compext_Size.s"
+		Include	"+Compext_Labels.s"
+
+; Original Amiga include directory. +AMOS_Includes.s also specifies includes/,
+; where the Windows build has the pp files; that build has succeeded without
+; Work:Includes/i/ being present.
+		INCDIR	"Work:Includes/i/"
+; PowerPacker library vectors, base structure, constants, and related definitions.
+		Include "pp/powerpacker_lib.i"
+		Include "pp/ppbase.i"
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 		Initialisation stuff
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+ExtNb		equ	5-1		; Zero-based slot 4 (the fifth extension).
+
+; Load this extension's data base, then add the word-sized offset from DT
+; to the label in argument 1. This macro is not invoked in this source, and
+; DT is not defined here (the actual data zone below is labelled CD).
+Dlea		MACRO
+		move.l	ExtAdr+ExtNb*16(a5),\2
+		add.w	#\1-DT,\2
+		ENDM
+; Load the data base saved in this extension's 16-byte ExtAdr slot at cold start.
+Dload		MACRO
+		move.l	ExtAdr+ExtNb*16(a5),\1
+		ENDM
+
+Cmp_Magic	equ	"Gaga"		; Required for compiler start, stop and continue calls.
+
+; Extension file header: byte sizes between consecutive section labels.
+		dc.l	C_Tk-C_Off	; Function size table.
+		dc.l	C_Lib-C_Tk	; Token table.
+		dc.l	C_Title-C_Lib	; Library routines and associated data.
+		dc.l	C_End-C_Title	; Title and trailing library data.
+		dc.w	0
+		dc.b	"AP20"		; Identifies the AMOSPro 2.0 extension format.
+
+;---------------------------------------------------------------------
+;		Creates the pointers to functions
+;---------------------------------------------------------------------
+; MC emits function lengths in words, not pointers. The loader accumulates
+; these lengths to construct function addresses; a zero length denotes an
+; empty routine. Lib_Size is generated by Library_Digest.
+		MCInit			; Reset the macro's label counters.
+C_Off					; Start of the function size table.
+		REPT	Lib_Size
+		MC			; Emit (L<n+1>-L<n>)/2 as a word.
+		ENDR
+
+;---------------------------------------------------------------------
+;		TOKEN TABLE
+;---------------------------------------------------------------------
+; Each entry starts with instruction and function routine indices (L_Nul
+; means no routine), followed by an encoded name and its type/parameter
+; definition. The last name byte has bit 7 set.
+; "I" denotes an instruction; "0" and "2" denote numeric and string
+; functions or parameters, according to their position in the definition.
+; -1 ends a definition; -2 allows the next entry as an alternative.
+; "!" marks a name for reuse, and a following entry named $80 reuses it.
+;		TOKEN_START
+C_Tk
+; Initial empty entry.
+		dc.w 	L_Nul,L_Nul
+		dc.b 	$80,-1
+; Compiler commands and test directives.
+TkCmp		dc.w	L_CmpCall,L_Nul
+		dc.b	"cmpcal","l"+$80,"I",-1
+TkCOp		dc.w	L_CmpOpt,L_Nul
+		dc.b	"comp option","s"+$80,"I2",-1
+TkTston		dc.w	L_Rien,L_Nul
+		dc.b	"comp test o","n"+$80,"I",-1
+TkTstof		dc.w	L_Rien,L_Nul
+		dc.b	"comp test of","f"+$80,"I",-1
+TkTst		dc.w	L_Rien,L_Nul
+		dc.b	"comp tes","t"+$80,"I",-1
+; COMPILE and COMP LOAD each have two parameter definitions.
+		dc.w	L_Compile1,L_Nul
+		dc.b	"!compil","e"+$80,"I2",-2
+		dc.w	L_Compile2,L_Nul
+		dc.b	$80,"I2,0",-1
+; Error-string function and compiler load/delete commands.
+		dc.w	L_Nul,L_CompErr
+		dc.b	"comp err","$"+$80,"2",-1
+		dc.w	L_CompLoad0,L_Nul
+		dc.b	"!comp loa","d"+$80,"I",-2
+		dc.w	L_CompLoad1,L_Nul
+		dc.b	$80,"I2",-1
+		dc.w	L_CompDel,L_Nul
+		dc.b	"comp de","l"+$80,"I",-1
+; Compiler state and memory packing functions.
+		dc.w	L_Nul,L_CompHere
+		dc.b	"comp her","e"+$80,"0",-1
+		dc.w	L_Nul,L_CompSize
+		dc.b	"comp siz","e"+$80,"0",-1
+		dc.w	L_Nul,L_Squash
+		dc.b	"squas","h"+$80,"00,0,0,0,0",-1
+		dc.w 	L_Nul,L_UnSquash
+		dc.b	"unsquas","h"+$80,"00,0",-1
+; PowerPacker save and load commands, each with an alternative form.
+		dc.w	L_InppSave2,L_Nul
+		dc.b	"!ppsav","e"+$80,"I2,0",-2
+		dc.w	L_InppSave3,L_Nul
+		dc.b	$80,"I2,0,0",-1
+		dc.w	L_InppLoad1,L_Nul
+		dc.b	"!pploa","d"+$80,"I2",-2
+		dc.w	L_InppLoad2,L_Nul
+		dc.b	$80,"I2,0",-1
+
+;		TOKEN_END
+		dc.w	0		; Zero first word marks the end of the token table.
+		dc.l	0		; No optional extension metadata marker follows.
+
+
+;---------------------------------------------------------------------
+; Start numbering library routines at zero; Lib_Def below defines routine 0.
+	Lib_Ini	0
+;---------------------------------------------------------------------
+
+C_Lib					; Start of the library routine/data section.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	COLD START
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; The AMOS library initializer passes the "APex" signature in D1.
+; On success, register this extension's data base and stop callback, then
+; return its slot number in D0 and the AMOSPro version word in D1.
+; A mismatched signature returns D0=-1 and A0=0 without registering either.
+	Lib_Def	Cmp_Cold
+; - - - - - - - - - - - - -
+	cmp.l	#"APex",d1		; V1.10 or over? Check the initializer's signature.
+	bne.s	.BadVer			; Reject an unrecognized caller.
+* Poke les adresses \ Store the addresses.
+; ExtAdr slots are 16 bytes: offset 0 holds the data base; offset 8 holds
+; the callback used when extensions are stopped.
+	lea	CD(pc),a0		; Address the extension's data zone.
+	move.l	a0,ExtAdr+ExtNb*16(a5)	; Register its data base.
+	lea	CmpEnd(pc),a0		; Address the stop callback.
+	move.l	a0,ExtAdr+ExtNb*16+8(a5) ; Register the callback.
+* Termin�! \ Finished.
+.NoCom	moveq	#ExtNb,d0		; Numero extension \ Return the extension number.
+	move.w	#VerNumber,d1		; Current AMOSPro Version in D1.W.
+	rts				; Initialization complete.
+* Bad version
+.BadVer	sub.l	a0,a0			; Return no error-message address.
+	moveq	#-1,d0			; Retour a l'envoyeur! \ Reject initialization.
+	rts				; Return the failure result.
+
+******* Routine END
+; The stop callback branches to CompDel to unload the compiler if loaded.
+CmpEnd:	Rbra	L_CompDel		; Branch to the compiler cleanup routine.
+
+; ---------------------------------------------------------------------
+;		DATA ZONE
+; Cold start registers CD as the base used by Dload and CD-relative offsets.
+CD
+Cmp_Vect	dc.l	0		; DOS load segment handle for APCmp; zero when not loaded.
+Cmp_Jump	dc.l	0		; Address of the loaded compiler's entry table.
+Cmp_NSteps	dc.l	0		; Step count supplied to the compiler's start call.
+Cmp_Config	dc.l	0		; Configuration address supplied to the start call.
+pp_Base		dc.l	0		; Open powerpacker.library base, or zero.
+pp_Color	dc.l	0		; No references elsewhere in this source.
+pp_Flash	dc.l	0		; No references elsewhere in this source.
+pp_CrunchInfo	dc.l	0		; PowerPacker crunch-info allocation.
+
+; Adjacent labels form "C:APCmp"; CompLoad0 uses Cmp_Name2 with the system path.
+Cmp_Name1	dc.b	"C:"
+Cmp_Name2	dc.b	"APCmp",0
+CSize		dc.l	0		; First compiler result, returned by COMP SIZE.
+CNumb		dc.l	0		; Second result, moved to CSize after the first read.
+LErreur		dc.w	0		; Length of the saved compiler error text.
+Erreur		ds.b	80		; Buffer for compiler error text.
+pp_Name		dc.b	"powerpacker.library",0 ; Name passed to OpenLibrary.
+
+		even			; Align the following code to a word boundary.
+; ---------------------------------------------------------------------
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	COMPCALL: appel du programme compile! \ Call the compiled program!
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; Despite the heading, this handler does not call a compiled program.
+; It reports that AMOS 1.3 compiled procedures cannot run under AMOSPro.
+	Lib_Par	CmpCall
+; - - - - - - - - - - - - -
+	moveq	#0,d0			; Select the first extension error message.
+	Rbra	L_Custom		; Report the error through the extension handler.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	COMP OPTIONS "command line"
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; This entry performs no option handling.
+	Lib_Par	CmpOpt
+; - - - - - - - - - - - - -
+	rts				; Return without changing compiler options.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	COMPILE "command string"
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; Load APCmp if necessary, pass it the AMOS string, and record its result.
+	Lib_Par	Compile1
+; - - - - - - - - - - - - -
+	move.l	d3,-(a3)		; Save the AMOS string pointer on the expression stack.
+	Dload	a2			; Address the extension's data zone.
+	Rbsr	L_CompLoad0		; Load the default compiler if it is not already loaded.
+	move.l	(a3)+,a0		; Restore the string pointer.
+	moveq	#0,d0			; Clear the upper word of the length.
+	move.w	(a0)+,d0		; Read the length; A0 now points to the text.
+	move.l	Cmp_Jump-CD(a2),a1	; Address the compiler entry table.
+	jsr	4(a1)			; Call its AMOS_Compile entry with D0/A0.
+	Rbra	L_FinComp		; Save returned results and any error text.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	COMPILE "Command line",magic
+;	Special COMPILER.AMOS
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; The string is on the expression stack; D3 holds the second argument.
+; Four-byte strings are reserved for these case-sensitive control words:
+; any other four-byte string is rejected, not treated as a command line.
+	Lib_Par	Compile2
+; - - - - - - - - - - - - -
+	Dload	a2			; Address the extension's data zone.
+	move.l	(a3)+,a0		; Pop the AMOS string pointer.
+	moveq	#0,d0			; Clear the upper word of the length.
+	move.w	(a0)+,d0		; Read the length; A0 now points to the text.
+	cmp.w	#4,d0			; Is this a four-byte control word?
+	bne.s	.Start			; No: treat it as a compiler command line.
+	cmp.l	#"Step",(a0)		; Set the step count?
+	beq.s	.Step
+	cmp.l	#"Conf",(a0)		; Set the configuration address?
+	beq.s	.Conf
+	cmp.l	#"Cont",(a0)		; Continue a compilation?
+	beq.s	.Cont
+	cmp.l	#"Stop",(a0)		; Stop a compilation?
+	beq.s	.Stop
+	Rbra	L_FCall			; Unknown control word: report an illegal function call.
+; Stocke le nombre de pas \ Store the step count.
+; ~~~~~~~~~~~~~~~~~~~~~~~
+.Step	move.l	d3,Cmp_NSteps-CD(a2)	; Save the second argument for the start call.
+	rts				; Return without starting compilation.
+; Stocke l'adresse de la config \ Store the configuration address.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+.Conf	move.l	d3,Cmp_Config-CD(a2)	; Save the supplied configuration address.
+	rts				; Return without starting compilation.
+; Premier appel du compilateur \ First call to the compiler.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+.Start	cmp.l	#Cmp_Magic,d3		; Veut un magic! \ Require the magic value.
+	Rbne	L_FCall			; Reject an incorrect value.
+	move.l	Cmp_NSteps-CD(a2),d1	; Pass the saved step count.
+	move.l	Cmp_Config-CD(a2),d2	; Pass the saved configuration address.
+	tst.l	Cmp_Vect-CD(a2)		; Is the compiler already loaded?
+	Rbeq	L_FCall			; Reject the call if it is not loaded.
+	move.l	Cmp_Jump-CD(a2),a1	; Address the compiler entry table.
+	jsr	8(a1)			; Start compilation with D0/A0, D1 and D2.
+	bra.s	.Fin			; Handle the compiler's return status.
+; Arret du compilateur \ Stop the compiler.
+; ~~~~~~~~~~~~~~~~~~~~
+; These two calls assume a loaded compiler and an active suspended session;
+; unlike .Start, they do not check Cmp_Vect before using Cmp_Jump.
+.Stop	cmp.l	#Cmp_Magic,d3		; Require the magic value.
+	Rbne	L_FCall			; Reject an incorrect value.
+	move.l	Cmp_Jump-CD(a2),a1	; Address the compiler entry table.
+	jsr	16(a1)			; Abort the suspended compilation.
+	bra.s	.Fin			; Handle the returned status.
+; Appels suivants \ Subsequent calls.
+; ~~~~~~~~~~~~~~~
+.Cont	cmp.l	#Cmp_Magic,d3		; Require the magic value.
+	Rbne	L_FCall			; Reject an incorrect value.
+	move.l	Cmp_Jump-CD(a2),a1	; Address the compiler entry table.
+	jsr	12(a1)			; Resume the suspended compilation.
+; Retour de APCmp \ Return from APCmp.
+; ~~~~~~~~~~~~~~~
+.Fin	clr.l	ParamE(a5)		; Zero si termine! \ Clear the result before testing status.
+	tst.l	d0			; D0>0 : message normal; the test also accepts zero.
+	Rbpl	L_FinComp		; Nonnegative: save the final results and error text.
+	cmp.w	#-1,d0			; Check the low word for the suspended status.
+	Rbne	L_OOMem			; Out of memory! Other low words report this error.
+	move.l	d1,ParamE(a5)		; Position dans PARAM \ Return the progress position in PARAM.
+	rts				; Return after saving the reported progress.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	=COMP ERR$
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; Return the saved compiler error as an AMOS string, or the shared empty
+; string when there is no error text. Demande may compact string space and
+; restart the current instruction rather than returning immediately.
+	Lib_Par	CompErr
+; - - - - - - - - - - - - -
+	Dload	a2			; Address the extension's data zone.
+	moveq	#0,d3			; Clear the upper word of the length.
+	move.w	LErreur-CD(a2),d3	; Read the saved error-text length.
+	beq.s	.Vide			; Zero length: return the shared empty string.
+	Rjsr	L_Demande		; Request string space; A0 and A1 address its start.
+	move.w	d3,d0			; Keep the length for the copy.
+	move.l	a0,d3			; Return the new string's address in D3.
+	move.w	d0,(a1)+		; Write the AMOS string's length word.
+	subq.w	#1,d0			; Prepare the DBRA count.
+	lea	Erreur-CD(a2),a0	; Address the saved error text.
+.Loop1	move.b	(a0)+,(a1)+		; Copy one text byte.
+	dbra	d0,.Loop1		; Repeat for the recorded length.
+	move.w	a1,d1			; Test the end address for odd alignment.
+	and.w	#$0001,d1
+	add.w	d1,a1			; Round the end up to a word boundary.
+	move.l	a1,HiChaine(a5)		; Commit the updated string-space high-water mark.
+	moveq	#2,d2			; Mark the result as a string.
+	rts
+.Vide	move.l	ChVide(a5),d3		; Return the shared empty-string address.
+	moveq	#2,d2			; Mark the result as a string.
+	rts
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	COMP TEST ON/OFF-> RIEN! \ COMP TEST ON/OFF does nothing!
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; COMP TEST also points to this no-op handler.
+	Lib_Par	Rien
+; - - - - - - - - - - - - -
+	rts				; Return without changing any settings.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	COMP LOAD
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+	Lib_Par	CompLoad0
+; - - - - - - - - - - - - -
+	Dload	a2			; Address the extension's data zone.
+	lea	Cmp_Name2-CD(a2),a0	; APCMP filename.
+	Rjsr	L_Sys_AddPath		; + path systeme \ Add the system path in Name1.
+	Rbra	L_CLoad			; = nom complet! \ Load using the resulting full name.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	COMP LOAD "nom" \ COMP LOAD "name"
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+	Lib_Par	CompLoad1
+; - - - - - - - - - - - - -
+	move.l	d3,a2			; Address the supplied AMOS filename string.
+	Rjsr	L_NomDisc		; Compute le nom >>> name1 \ Prepare the disk name in Name1.
+	Rbra	L_CLoad			; Load using the resulting name.
+
+;	Charge le compilateur, nom= NAME1 \ Load the compiler named in Name1.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; An already loaded compiler is retained even if Name1 names another file.
+; A newly loaded segment must contain the APCmp signature in its entry table.
+	Lib_Def	CLoad
+	movem.l	a0-a2/d0-d2,-(sp)	; Save the caller's registers.
+	Dload	a2			; Address the extension's data zone.
+	tst.l	Cmp_Vect-CD(a2)		; Is a compiler segment already loaded?
+	bne.s	.Loaded			; Yes: leave it in place.
+	move.l	Name1(a5),d1		; Pass the prepared filename to LoadSeg.
+	move.l	a6,-(sp)		; Save A6 across the DOS call.
+	move.l	DosBase(a5),a6		; Select dos.library.
+	jsr	-150(a6)		; LoadSeg: return the segment BPTR or zero.
+	move.l	(sp)+,a6		; Restore A6.
+	move.l	d0,Cmp_Vect-CD(a2)	; Save the BPTR and set the condition codes.
+	Rbeq	L_NFound		; Zero: report file not found.
+	lsl.l	#2,d0			; Convert the BPTR to a byte address.
+	addq.l	#4,d0			; Skip the segment's next-segment link.
+	move.l	d0,a0			; Address the compiler entry table.
+	cmp.l	#"APcp",20(a0)		; Check its signature after the five branches.
+	bne.s	.Error			; Unload a segment with the wrong signature.
+	move.l	a0,Cmp_Jump-CD(a2)	; Save the validated entry-table address.
+.Loaded	movem.l	(sp)+,a0-a2/d0-d2	; Restore the caller's registers.
+	rts
+.Error	Rbsr	L_CompDel		; Unload the invalid segment and clear its pointers.
+	moveq	#95,d0			; Select "File format not recognised".
+	Rjmp	L_Error			; Report the format error.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	EFFACE LE COMPILATEUR \ Unload the compiler.
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+	Lib_Def	CompDel
+; - - - - - - - - - - - - -
+	movem.l	a0-a2/d0-d2,-(sp)	; Save the caller's registers.
+	Dload	a2			; Address the extension's data zone.
+	move.l	Cmp_Vect-CD(a2),d1	; Get the segment BPTR and test whether it is zero.
+	beq.s	.skip			; Nothing loaded: leave the pointers unchanged.
+	clr.l	Cmp_Vect-CD(a2)		; Clear the stored segment BPTR.
+	clr.l	Cmp_Jump-CD(a2)		; Clear the compiler entry-table address.
+	move.l	a6,-(sp)		; Save A6 across the DOS call.
+	move.l	DosBase(a5),a6		; Select dos.library.
+	jsr	-156(a6)		; UnLoadSeg: release the segment identified by D1.
+	move.l	(sp)+,a6		; Restore A6.
+.skip	movem.l	(sp)+,a0-a2/d0-d2	; Restore the caller's registers.
+	rts
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	ERROR MESSAGES
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; These helpers select AMOS runtime errors and transfer control to the
+; common error handlers; the disk handler obtains the current DOS error.
+	Lib_Def	FCall
+; - - - - - - - - - - - - -
+	moveq	#23,d0			; Illegal function call.
+	Rjmp	L_Error			; Report the selected runtime error.
+	Lib_Def	NFound
+	moveq	#81,d0			; File not found.
+	Rjmp	L_Error			; Report the selected runtime error.
+	Lib_Def	OOMem
+	moveq	#24,d0			; Out of memory.
+	Rjmp	L_Error			; Report the selected runtime error.
+	Lib_Def	Errdisc
+	Rjmp	L_DiskError		; Translate and report the current DOS disk error.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	=COMPHERE
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; Return an AMOS boolean indicating whether a compiler segment is loaded.
+	Lib_Par	CompHere
+; - - - - - - - - - - - - -
+	Dload	a0			; Address the extension's data zone.
+	moveq	#0,d3			; Default to false.
+	tst.l	Cmp_Vect-CD(a0)		; Is the compiler segment BPTR nonzero?
+	beq.s	.skip			; No: keep false.
+	moveq	#-1,d3			; Yes: return true.
+.skip	Ret_Int				; Mark the result as an integer and return.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 	Fin de compilation \ End of compilation.
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; Save the two result values. On success APCmp returns object length in D1
+; and instruction count in D2; errors may use them for line information.
+; A nonzero D0 supplies error text at A0.
+; At most 80 bytes are copied; the recorded length always subtracts one.
+; If no NUL fits in the buffer, the recorded text length is therefore 79,
+; and the buffer itself is not NUL-terminated.
+	Lib_Def	FinComp
+; - - - - - - - - - - - - -
+	Dload	a2			; Address the extension's data zone.
+	move.l	d1,CSize-CD(a2)		; Save the first result for COMP SIZE.
+	move.l	d2,CNumb-CD(a2)		; Save the second result for a later read.
+	clr.w	LErreur-CD(a2)		; Clear the previous error-text length.
+	tst.l	d0			; Is error text supplied?
+	beq.s	Cmp3			; Zero: return without copying text.
+	moveq	#0,d2			; Count bytes copied, including any NUL.
+	lea	Erreur-CD(a2),a1	; Address the 80-byte error buffer.
+Cmp2	cmp.w	#80,d2			; Has the buffer been filled?
+	bcc.s	.Long			; Yes: stop without adding a terminator.
+	addq.w	#1,d2			; Count the next byte.
+	move.b	(a0)+,(a1)+		; Copy a byte from the compiler's message.
+	bne.s	Cmp2			; Continue until a NUL or the buffer limit.
+.Long	subq.w	#1,d2			; Exclude the NUL, or the last byte if truncated.
+	move.w	d2,LErreur-CD(a2)	; Save the length used by COMP ERR$.
+Cmp3	rts
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	=COMP SIZE
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; Successive reads return the two values saved by FinComp, then zero.
+; After a successful compilation these are object length and instruction
+; count; error returns may instead contain line information.
+	Lib_Par	CompSize
+; - - - - - - - - - - - - -
+	Dload	a0			; Address the extension's data zone.
+	move.l	CSize-CD(a0),d3		; Return the current value.
+	move.l	CNumb-CD(a0),CSize-CD(a0) ; Shift the second value into the first slot.
+	clr.l	CNumb-CD(a0)		; Clear the second slot.
+	Ret_Int				; Mark the result as an integer and return.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 	PPLOAD "bank"
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; One-argument form: pass a negative sentinel instead of an explicit bank
+; number. The shared loader uses the stored number for an ordinary bank;
+; for sprites or icons it selects the overwrite path.
+	Lib_Par	InppLoad1
+; - - - - - - - - - - - - -
+	move.l	d3,-(a3)		; Push the AMOS filename string for ppLoad.
+	move.l	#EntNul,d3		; Supply $80000000 as the omitted-number sentinel.
+	Rbra	L_ppLoad		; Continue through the shared PowerPacker bank loader.
+; - - - - - - - - - - - - -
+; Two-argument PPLOAD: D3 holds the requested number or loader option,
+; and the filename string is already on the expression stack.
+; The signed comparison accepts negative values; it is not a full range check.
+	Lib_Par	InppLoad2
+; - - - - - - - - - - - - -
+	cmp.l	#$10000,d3		; Compare the argument with 65536 as a signed long.
+	Rbge	L_FCall			; Reject values greater than or equal to 65536.
+	Rbra	L_ppLoad		; Continue through the shared bank loader.
+; - - - - - - - - - - - - -
+; Shared path for both PPLOAD forms: prepare the filename, open the file,
+; load its packed bank, then close it and notify bank-change handlers.
+	Lib_Def	ppLoad
+; - - - - - - - - - - - - -
+;	illegal
+	move.l	(a3)+,a2		; Pop the AMOS filename string.
+	Rjsr	L_NomDisc		; Prepare the disk filename in Name1.
+; The following direct ppLoadData approach is commented out, not executed.
+;	Rbsr	L_Openpplib
+;	move.l	d0,a6
+;	lea	-8(sp),sp
+;	move.l	Name1(a5),a0
+;	moveq	#0,d0
+;	move.l	#Public|Chip,d1
+;	lea	(sp),a1
+;	lea	4(sp),a2
+;	move.l	#-1,a3
+;	jsr	_LVOppLoadData(a6)
+;	illegal
+	move.l	#1005,d2		; MODE_OLDFILE: open an existing file.
+	Rjsr	L_D_Open		; Open Name1 and register file cleanup.
+	Rbeq	L_Errdisc		; Report the DOS disk error if open failed.
+	move.l	d3,d0			; Pass the bank number or sentinel.
+	Rbsr	L_ppBnk_Load		; Read and install the packed bank.
+	Rjsr	L_D_Close		; Close the file after a successful load.
+	Rjsr	L_Bnk.Change		; Notify extensions and update the sprite bank.
+	rts
+; - - - - - - - - - - - - -
+; D0 is the requested bank number or a negative default/overwrite marker.
+; The file starts with "PPbk", followed by bank number.W, flags.W,
+; unpacked length.L and packed length.L. The second read replaces the
+; signature in Buffer with these 12 bytes; A2 then addresses the fields.
+	Lib_Def	ppBnk_Load
+; - - - - - - - - - - - - -
+	movem.l	d2-d5/a2-a3,-(sp)	; Save registers used by the loader.
+	Rjsr	L_SaveRegs		; Save D6/D7 for error handling.
+	move.l	d0,d5			; Keep the requested destination or marker.
+	moveq	#0,d0			; Request no replacement temporary buffer.
+	Rjsr	L_ResTempBuffer		; Release any previous temporary buffer.
+; Lis l'entete \ Read the header.
+	move.l	Buffer(a5),d2		; Use the shared disk buffer.
+	moveq	#4,d3			; Read the four-byte signature.
+	Rjsr	L_D_Read
+	Rbne	L_Errdisc		; Report a failed or short read.
+	move.l	d2,a2			; Address the buffer.
+	cmp.l	#"PPbk",(a2)		; Is this a packed bank?
+	bne	.Errbadformat		; Reject an unrecognized signature.
+	moveq	#12,d3			; Read the remaining header into the same buffer.
+	Rjsr	L_D_Read
+	Rbne	L_Errdisc		; Report a failed or short read.
+	move.w	2(a2),d2		; Read the saved bank flags.
+	btst	#Bnk_BitBob,d2		; Is this a sprite/bob bank?
+	bne.s	.BbIc			; Use the special bank path.
+	btst	#Bnk_BitIcon,d2		; Is this an icon bank?
+	bne.s	.BbIc			; Use the special bank path.
+; Une banque normale \ An ordinary bank.
+	move.l	4(a2),d0		; Longueur banque \ Unpacked bank length.
+	add.l	#8+8,d0			; + Flags + Header.lst \ Add space for headers.
+	move.l	#Public,d1		; Default to public memory.
+	btst	#Bnk_BitChip,d2		; Does the bank require chip memory?
+	beq.s	.Skip			; No: keep the public-memory flags.
+	move.l	#Public|Chip,d1		; Yes: request public chip memory.
+.Skip	SyCall	MemReserve		; Reserve le tempbuffer \ Allocate the temporary buffer.
+	Rbeq	L_OOMem			; Report allocation failure.
+	subq.l	#4,d0			; Exclude the allocation-size word.
+	move.l	d0,(a0)+		; Store the size before the temporary buffer.
+	move.l	a0,TempBuffer(a5)	; Register the buffer until it is linked.
+	addq.l	#4,a0			; Pointe au niveau des flags \ Advance to the unpack workspace.
+	move.l	a0,d2			; Pass the destination workspace.
+	move.l	8(a2),d3		; Longueur de la partie PP \ Pass the packed length.
+	Rbsr	L_LoadUncrunch		; Read and unpack the bank into the workspace.
+; Efface la banque origine \ Remove the original bank.
+	tst.l	d5			; Was a negative destination marker supplied?
+	bpl.s	.Skip3			; No: use the supplied number.
+	moveq	#0,d5			; Clear the upper word.
+	move.w	(a2),d5			; Use the bank number stored in the file.
+.Skip3	move.l	d5,d0			; Select the destination bank.
+	Rjsr	L_Bnk.Eff		; Remove any existing bank with that number.
+; Branche la banque dans la liste \ Link the bank into the list.
+	move.l	Cur_Banks(a5),a0	; Address the current bank-list head.
+	move.l	TempBuffer(a5),a1	; Address the new list node.
+	clr.l	TempBuffer(a5)		; Transfer ownership to the bank list.
+	move.l	-(a1),d0		; Recover the allocation size field.
+	subq.l	#4,d0			; Exclude the node's link field.
+	move.l	d0,4(a1)		; Met la longueur en 2 \ Store the node length.
+	move.l	(a0),(a1)		; Branche dans la liste \ Link to the previous head.
+	move.l	a1,(a0)			; Make this node the new head.
+	addq.l	#8,a1			; Advance past the list link and length.
+	clr.w	(a1)+			; Clear the high word of the bank number.
+	move.w	d5,(a1)+		; Numero de la banque \ Store the bank number.
+	addq.l	#2,a2			; Advance from the file's number to its flags.
+	move.w	(a2)+,(a1)+		; Flags \ Copy the saved bank flags.
+	clr.w	(a1)+			; Clear the remaining flag word.
+	bra	.Out			; Restore registers and return.
+; Une banque de sprites / icons \ A sprite or icon bank.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; For these banks D5 selects overwrite when nonpositive, or append when
+; positive and a matching bank exists; it is not used as a bank number.
+.BbIc	move.l	4(a2),d0		; Longueur tempbuffer \ Get the unpacked length.
+	addq.l	#8,d0			; + Securite pp \ Add PowerPacker workspace.
+	Rjsr	L_ResTempBuffer		; Allocate the temporary buffer.
+	Rbeq	L_OOMem			; Report allocation failure.
+	move.l	a0,d2			; Adresse \ Pass the buffer address.
+	move.l	8(a2),d3		; Longueur \ Pass the packed length.
+	Rbsr	L_LoadUncrunch		; Charge + Decompacte \ Read and unpack the data.
+	move.l	TempBuffer(a5),a3	; Address the temporary buffer.
+	addq.l	#8,a3			; Skip workspace to the unpacked data.
+; Sprite / Icons / Load / Append
+	move.w	2(a2),d0		; Read the file's bank flags.
+	btst	#Bnk_BitBob,d0		; Is this a sprite/bob bank?
+	beq.s	.Icons			; No: use the icon path.
+; Bobs / Sprites
+	move.w	(a3)+,d6		; Nombre de bobs \ Read the incoming sprite count.
+	tst.l	d5			; Overwrite? Test the requested mode.
+	ble.s	.Over			; Nonpositive: replace the sprite bank.
+	Rjsr	L_Bnk.GetBobs		; Demande le nombre de bobs \ Find the sprite bank.
+	beq.s	.Over			; 0= overwrite \ No matching bank: replace.
+	moveq	#1,d0			; Append! \ Select append mode.
+	move.w	d6,d1			; Start with the incoming count.
+	move.w	(a0),d5			; Nombre actuel \ Read the existing count.
+	add.w	d5,d1			; Reserve room for existing and incoming sprites.
+	bra.s	.Res
+.Over	moveq	#0,d0			; Select overwrite mode.
+	move.w	d6,d1			; Reserve room for incoming sprites only.
+	clr.w	d5			; Start writing at the first slot.
+.Res	Rjsr	L_Bnk.ResBob		; Va reserve la place... \ Reserve the sprite bank.
+	Rbne	L_OOMem			; Report allocation failure.
+	bra.s	.BB			; Continue with the common copy path.
+; Icons
+.Icons	move.w	(a3)+,d6		; Nombre d'icons \ Read the incoming icon count.
+	tst.l	d5			; Overwrite? Test the requested mode.
+	ble.s	.IOver			; Nonpositive: replace the icon bank.
+	Rjsr	L_Bnk.GetIcons		; Demande le nombre de bobs \ Find the icon bank.
+	beq.s	.IOver			; 0= overwrite \ No matching bank: replace.
+	moveq	#1,d0			; Append! \ Select append mode.
+	move.w	d6,d1			; Start with the incoming count.
+	move.w	(a0),d5			; Nombre actuel \ Read the existing count.
+	add.w	d5,d1			; Reserve room for existing and incoming icons.
+	bra.s	.IRes
+.IOver	moveq	#0,d0			; Select overwrite mode.
+	move.w	d6,d1			; Reserve room for incoming icons only.
+	clr.w	d5			; Start writing at the first slot.
+.IRes	Rjsr	L_Bnk.ResIco		; Va reserve la place... \ Reserve the icon bank.
+	Rbne	L_OOMem			; Report allocation failure.
+; Partie commune \ Common path.
+; ~~~~~~~~~~~~~~
+; A0 addresses the new bank, A3 the unpacked entries, D5 the existing
+; entry count and D6 the number to import. Each bank slot occupies 8 bytes.
+.BB	lsl.w	#3,d5			; Pointe le debut des nouveaux \ Offset to the start of the new slots.
+	lea	2(a0,d5.w),a2		; Skip the bank count and address the first new slot.
+	subq.w	#1,d6			; D6= compteur \ Prepare the DBRA count.
+	bmi.s	.Pal			; No entries: copy the palette.
+.LSLoop	clr.l	(a2)+			; Raz \ Clear the first half of the slot.
+	clr.l	(a2)+			; Clear the second half of the slot.
+	move.w	(a3)+,d0		; Prend les caracteristiques \ Read the width.
+	mulu	(a3)+,d0		; Multiply by the height.
+	mulu	(a3)+,d0		; Multiply the low word by the plane count.
+	addq.l	#4,a3			; Skip the two remaining header words.
+	lsl.l	#1,d0			; Vide? \ Empty? Convert the calculated word count to bytes.
+	beq.s	.Rien			; Zero: leave the slot empty.
+	move.l	d0,d3			; Reserve la memoire \ Reserve memory; save the image byte count.
+	add.l	#10,d0			; Include the ten-byte image header.
+	SyCall	MemChip			; Allocate chip memory for the image.
+	Rbeq	L_OOMem			; Report allocation failure.
+	move.l	a0,-8(a2)		; Poke le pointeur \ Store the image pointer in the slot.
+	move.l	-10(a3),(a0)+		; TX/TY \ Copy the first two header words.
+	move.w	-6(a3),(a0)+		; Copy the plane-count word.
+	move.w	-4(a3),(a0)		; Plus de FLAGS! \ No more flags! Copy the fourth header word.
+	and.w	#$3FFF,(a0)+		; Clear its two high flag bits.
+	move.w	-2(a3),(a0)+		; Copy the last header word.
+	move.l	a0,a1			; Copie l'image \ Set the image-data destination.
+	move.l	a3,a0			; Set the unpacked image-data source.
+	move.l	d3,d0			; Pass the image byte count.
+	Rjsr	L_TransMem		; Copy the image data.
+	move.l	a0,a3			; Advance the unpacked-data pointer.
+.Rien	dbra	d6,.LSLoop		; Process the remaining entries.
+; Recopie la palette \ Copy the palette.
+.Pal	moveq	#31,d0			; Prepare to copy 32 colour words.
+.PCopy	move.w	(a3)+,(a2)+		; Copy one palette word.
+	dbra	d0,.PCopy
+; Efface le tempbuffer \ Release the temporary buffer.
+	moveq	#0,d0			; Request no replacement buffer.
+	Rjsr	L_ResTempBuffer
+; Fini! \ Finished!
+.Out	Rjsr	L_LoadRegs		; Restore D6/D7 and clear the error-save flag.
+	movem.l	(sp)+,a2-a3/d2-d5	; Restore the saved registers.
+	rts
+.Errbadformat
+	moveq	#2,d0			; Select "Not a powerpacked memory bank".
+	Rbra	L_Custom		; Report the extension error.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 	Load + Uncrunch file
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; D2 points to the workspace and D3 is the packed byte count. The next
+; eight file bytes are a "PP20" signature and four efficiency bytes.
+; The packed bytes are read at D2, then unpacked to D2+8.
+	Lib_Def	LoadUncrunch
+; - - - - - - - - - - - - -
+	movem.l	d2-d3/a2,-(sp)		; Preserve the caller's workspace, length and A2.
+; Ouvre la librairie \ Open the library.
+	Rbsr	L_Openpplib		; Open powerpacker.library if needed.
+; Charge le header >>> Buffer+16 \ Read the header into Buffer+16.
+	movem.l	d2/d3,-(sp)		; Save the workspace and packed length.
+	move.l	Buffer(a5),a2
+	lea	16(a2),a2		; Leave the packed-bank header at Buffer intact.
+	move.l	a2,d2			; Pass the PowerPacker header destination.
+	moveq	#8,d3			; Read signature and efficiency bytes.
+	Rjsr	L_D_Read
+	Rbne	L_Errdisc		; Report a failed or short read.
+	cmp.l	#"PP20",(a2)+		; A2 pointe sur efficiency \ Advance A2 to the efficiency bytes.
+	Rbne	L_Errdisc		; A bad signature also takes the disk-error path.
+; Charge le fichier \ Read the file data.
+	movem.l	(sp)+,d2/d3		; Restore the workspace and packed length.
+	Rjsr	L_D_Read		; Read the packed bytes into the workspace.
+	Rbne	L_Errdisc		; Report a failed or short read.
+; Decompacte le fichier \ Decompress the file data.
+	move.l	a6,-(sp)		; Save A6 across the PowerPacker call.
+	Dload	a0			; Address the extension's data zone.
+	move.l	pp_Base-CD(a0),a6	; Select powerpacker.library.
+	move.l	d2,a0			; Address the packed workspace.
+	lea	8(a0),a1		; Set the unpacked destination.
+	add.l	d3,a0			; Pass the end of the packed data in A0.
+	moveq	#0,d0			; Select DECR_COL0, the colour-0 decrunch option.
+; _LVOppDecrunchBuffer() (offset -36)
+;   Library name: powerpacker.library
+;   Short description: Decompress a PowerPacker buffer.
+;   C declaration: Not found in the available headers.
+;   Assembler register usage: A0=packed-data end; A1=output start;
+;                             A2=efficiency table; D0=colour option; A6=library base.
+;   Input clarifications: D0 is DECR_COL0; the output starts 8 bytes into the workspace.
+;   Struct details of interest: NA
+;   Results: Return convention not verified; this caller does not inspect it.
+	jsr	_LVOppDecrunchBuffer(a6) ; Call the PowerPacker decompression vector.
+	move.l	(sp)+,a6		; Restore A6; no return value is inspected.
+; Fini \ Finished.
+	movem.l	(sp)+,d2-d3/a2		; Restore the caller's registers.
+	rts
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 	PPSAVE "bank",number,efficiency
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; Two-argument form: the filename is already on the expression stack and
+; D3 contains the bank number. Use efficiency 2 when it is omitted.
+	Lib_Par	InppSave2
+; - - - - - - - - - - - - -
+	move.l	d3,-(a3)		; Push the bank number for the shared handler.
+	moveq	#2,d3			; Supply the default efficiency.
+	Rbra	L_InppSave3		; Continue through the three-argument path.
+; - - - - - - - - - - - - -
+; Three-argument form: D3 is the efficiency, followed on the expression
+; stack by the bank number and filename. The output contains a 16-byte
+; PPbk header, a PowerPacker data header and the compressed bank data.
+	Lib_Par	InppSave3
+; - - - - - - - - - - - - -
+	cmp.l	#5,d3			; Efficiency \ Compare as an unsigned value.
+	Rbcc	L_FCall			; Only efficiencies 0 through 4 are accepted.
+	move.l	d3,d5			; Preserve the efficiency for the header.
+; Ouvre  la librairie \ Open the library.
+	Rbsr	L_Openpplib		; Open powerpacker.library if needed.
+; Trouve les adresses de la banque \ Find the bank addresses.
+	move.l	(a3)+,d0		; Pop the bank number.
+	Rjsr	L_Bnk.GetAdr		; Find the bank.
+	beq	.Errnotres		; Report a bank that is not reserved.
+	move.l	a1,a0			; Pass the bank data address.
+	move.l	a1,-(sp)		; Adresse banque origine \ Save the original bank address.
+	bsr	B_Length		; Trouve la longueur totale \ Calculate the unpacked length.
+; Fabrique le header \ Build the header.
+	move.l	Buffer(a5),a2		; Address the shared disk buffer.
+	move.l	#"PPbk",(a2)+		; Reconnaissance \ Write the packed-bank signature.
+	move.w	-8-6(a0),(a2)+		; Le numero \ Write the bank number.
+	move.w	-8-4(a0),(a2)+		; Flags \ Write the bank flags.
+	move.l	d0,(a2)+		; Longueur banque / buffer de crunch \ Write the unpacked length.
+; Recopie la banque dans un buffer \ Copy the bank into a buffer.
+	Rjsr	L_ResTempBuffer		; Allocate D0 bytes for the serialized bank.
+	Rbeq	L_OOMem			; Report allocation failure.
+	move.l	a0,a1			; Set the destination.
+	move.l	(sp),a0			; Recover the original bank address.
+	bsr	B_Copie2Buffer		; Serialize the bank into the temporary buffer.
+; Va cruncher \ Compress the buffer.
+	move.l	TempBuffer(a5),a0	; Address the temporary buffer.
+	move.l	-4(a0),d0		; Read its allocated data length.
+	move.l	d3,d1			; Pass the efficiency.
+	Rbsr	L_Crunche		; Compress the buffer; D0 returns the packed length.
+	move.l	d0,d4			; Save that length for the file write.
+	move.l	d0,(a2)+		; Longueur du buffer crunche \ Complete the PPbk header.
+; Ouvre le fichier / Mode NEW \ Open the file in new-file mode.
+	move.l	(a3)+,a2		; Pop the filename string.
+	Rjsr	L_NomDisc		; Prepare the disk filename in Name1.
+	move.l	#1006,d2		; MODE_NEWFILE: create or replace the file.
+	Rjsr	L_D_Open
+	beq.s	.Errdisc		; Report an open failure.
+; Sauve le header \ Write the header.
+	move.l	Buffer(a5),d2		; Address the PPbk header.
+	moveq	#16,d3			; Write all 16 bytes.
+	Rjsr	L_D_Write
+	bne.s	.Errdisc		; Report a failed or short write.
+; Sauve le header pp \ Write the PowerPacker header.
+	Dload	a2			; Address the extension's data zone.
+	move.l	Handle(a5),d0		; Pass the open DOS file handle.
+	move.l	d5,d1			; Pass the selected efficiency.
+	moveq	#0,d2			; Pass zero in D2.
+	moveq	#0,d3			; Pass zero in D3.
+	move.l	a6,-(sp)		; Save A6 across the PowerPacker call.
+	move.l	pp_Base-CD(a2),a6	; Select powerpacker.library.
+; _LVOppWriteDataHeader() (offset -114)
+;   Library name: powerpacker.library
+;   Short description: Write a PowerPacker data header to the open file.
+;   C declaration: Not found in the available headers.
+;   Assembler register usage: D0=file handle; D1=efficiency; D2=0; D3=0;
+;                             A6=library base.
+;   Input clarifications: The meanings of D2 and D3 are not established here.
+;   Struct details of interest: NA
+;   Results: This caller treats zero in D0 as failure.
+	jsr	_LVOppWriteDataHeader(a6) ; Write the PowerPacker header.
+	move.l	(sp)+,a6		; Restore A6.
+	tst.l	d0			; Did the header write succeed?
+	beq.s	.Errdisc		; Zero: report a disk error.
+	Rbsr	L_FreeCrunchInfo	; Free the compression context.
+; Sauve la banque pp \ Write the compressed bank.
+	move.l	TempBuffer(a5),a0	; Address the compressed buffer.
+	move.l	a0,d2			; Pass the data address.
+	move.l	d4,d3			; Pass the compressed byte count.
+	Rjsr	L_D_Write
+	Rbne	L_Errdisc		; Report a failed or short write.
+; Ferme le fichier \ Close the file.
+	Rjsr	L_D_Close
+; Libere les buffer \ Free the buffers.
+	Rbsr	L_FreeCrunchInfo	; Free the context if still present.
+	moveq	#0,d0			; Request no replacement buffer.
+	Rjsr	L_ResTempBuffer		; Release the temporary buffer.
+	addq.l	#4,sp			; Discard the saved original bank address.
+	rts
+.Errdisc
+	Rbsr	L_FreeCrunchInfo	; Free the compression context if present.
+	Rjmp	L_DiskError		; Report the current DOS disk error.
+.Errnotres
+	Rjmp	L_BkNoRes		; Report that the bank is not reserved.
+
+;	Trouve la taille d'une banque de memoire quelconque, avec le nom \
+;	Find the serialized size of a memory bank, including its name.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; A0 points to the bank data; D0 returns the number of bytes to serialize.
+; Sprite/icon banks use a different format: a count, image entries and a
+; 32-word palette, without the ordinary bank name.
+B_Length
+	movem.l	a0-a1/d1-d2,-(sp)	; Preserve the input address and working registers.
+	move.w	-8*2+4(a0),d0		; Read the bank flags at A0-12.
+	btst	#Bnk_BitBob,d0		; Is this a sprite/bob bank?
+	bne.s	.BB			; Calculate its serialized image size.
+	btst	#Bnk_BitIcon,d0		; Is this an icon bank?
+	bne.s	.BB			; Icons use the same size calculation.
+	move.l	-8*3+4(a0),d0		; Read the stored bank length at A0-20.
+	subq.l	#8,d0			; Moins les flags \ Exclude eight bytes of bank metadata.
+	bra.s	.Out			; Return the ordinary bank size.
+; Une banque de bobs / icones \ A sprite/bob or icon bank.
+.BB	moveq	#2+32*2,d0		; Pas le nom \ Start with the count and palette, not a name.
+	move.w	(a0)+,d1		; Read the image count and address its first entry.
+	subq.w	#1,d1			; Convert the count to a DBRA counter.
+	bmi.s	.Out			; Return the fixed size if the counter is negative.
+.BBLoop	move.l	(a0),d2			; Read this entry's image pointer.
+	beq.s	.BBNext			; Empty entries have no image data.
+	move.l	d2,a1			; Address the image header.
+	move.w	(a1)+,d2		; SX \ Read the width in words.
+	mulu	(a1)+,d2		; SY \ Multiply by the height.
+	mulu	(a1)+,d2		; NPlan \ Multiply the low word by the plane count.
+	lsl.l	#1,d2			; En mots \ Convert the resulting word count to bytes.
+	add.l	d2,d0			; Add the image data size.
+.BBNext	add.l	#10,d0			; Le header \ Allow ten header bytes, even for an empty entry.
+	addq.l	#8,a0			; Advance to the next in-memory entry.
+	dbra	d1,.BBLoop		; Repeat for the remaining entries.
+.Out	movem.l	(sp)+,a0-a1/d1-d2	; Restore the preserved registers.
+	rts
+;	Recopie une banque memoire quelconque dans un buffer \
+;	Copy a memory bank into a buffer.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; A0 points to the bank data and A1 to the destination buffer.
+; Ordinary banks include their eight-byte name; sprite/icon banks contain
+; a count, ten-byte image headers, image data and a 32-word palette.
+B_Copie2Buffer
+	movem.l	a0-a2/d0-d3,-(sp)	; Preserve the caller's addresses and working registers.
+	move.w	-8*2+4(a0),d0		; Read the bank flags at A0-12.
+	btst	#Bnk_BitBob,d0		; Is this a sprite/bob bank?
+	bne.s	.BB
+	btst	#Bnk_BitIcon,d0		; Is this an icon bank?
+	bne.s	.BB			; Both image bank types use the same format.
+	move.l	-8*3+4(a0),d0		; Read the stored bank length.
+	subq.l	#8,d0			; Exclude the eight bytes of bank metadata.
+	subq.l	#8,a0			; Start at the eight-byte bank name.
+	Rjsr	L_TransMem		; Copy D0 bytes from A0 to A1.
+	bra.s	.Out
+; Une banque de bobs / icones \ A sprite/bob or icon bank.
+.BB	move.w	(a0)+,d3		; Nombre de bobs \ Read the image count.
+	move.w	d3,(a1)+		; Write the count into the buffer.
+	subq.w	#1,d3			; Convert the count to a DBRA counter.
+	bmi.s	.Out			; A negative counter skips both entries and palette.
+.BBLoop	move.l	(a0),d1			; Read the current image pointer.
+	beq.s	.BBVide			; Write an empty header if the pointer is zero.
+	move.l	d1,a2			; Address the image header.
+	move.l	(a2)+,(a1)		; SX/SY \ Copy width and height.
+	move.l	(a2)+,4(a1)		; NPLAN/HX \ Copy plane count and X hotspot.
+	move.w	(a2)+,8(a1)		; HY \ Copy the Y hotspot; A2 now points to image data.
+	move.w	(a1)+,d0		; SX \ Read the width in words.
+	mulu	(a1)+,d0		; SY \ Multiply by the height.
+	mulu	(a1)+,d0		; NPlan \ Multiply the low word by the plane count.
+	lsl.l	#1,d0			; En mots \ Convert the resulting word count to bytes.
+	addq.l	#4,a1			; Advance past the rest of the ten-byte header.
+	exg	a0,a2			; Set A0 to the image data, preserving the bank entry in A2.
+	Rjsr	L_TransMem		; Va copier \ Copy the image data to the buffer.
+	exg	a0,a2			; Restore A0 to the bank entry.
+	bra.s	.BBNext
+.BBVide	clr.l	(a1)+			; Write ten zero bytes for the empty image header.
+	clr.l	(a1)+
+	clr.w	(a1)+
+.BBNext	addq.l	#8,a0			; Advance to the next in-memory entry.
+	dbra	d3,.BBLoop		; Repeat for the remaining entries.
+; La palette \ The palette.
+	moveq	#31,d0			; Prepare to copy 32 colour words.
+.BBPal	move.w	(a0)+,(a1)+		; Copy one palette word.
+	dbra	d0,.BBPal
+; Fini \ Finished.
+.Out	movem.l	(sp)+,a0-a2/d0-d3	; Restore the caller's registers.
+	rts
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	Crunche le buffer A0 / Longueur D0 / Efficiency D1 \
+;	Compress the buffer at A0, with length D0 and efficiency D1.
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; On success D0 is the packed length; the caller uses the same buffer for
+; the packed data. The crunch info remains saved for later cleanup.
+	Lib_Def	Crunche
+; - - - - - - - - - - - - -
+	movem.l	a2/d2,-(sp)		; Preserve the caller's working registers.
+	Dload	a2			; Address the extension's data zone.
+	movem.l	a0/d0/d1,-(sp)		; Save the buffer, length and efficiency.
+; Quelle rapidite? \ Which speed?
+	moveq	#2,d1			; Select speed setting 2 for the first probe.
+	move.l	#256*1024,d0		; Try to allocate 256 KiB.
+	SyCall	MemFast
+	bne.s	.Ok			; Use setting 2 if the allocation succeeds.
+	moveq	#1,d1			; Otherwise try setting 1.
+	move.l	#64*1024,d0		; Try to allocate 64 KiB.
+	SyCall	MemFast
+	bne.s	.Ok			; Use setting 1 if this allocation succeeds.
+	moveq	#0,d1			; Neither probe succeeded: use setting 0.
+	bra.s	.OMem			; There is no probe allocation to release.
+.Ok	move.l	a0,a1			; Pass the successful probe allocation.
+	SyCall	MemFree			; Release it before allocating crunch info.
+.OMem
+; Reserve le Crunch info \ Allocate the crunch info.
+	move.l	4(sp),d0		; Efficiency \ Recover the saved efficiency.
+	move.l	a5,a1			; User data \ Pass the AMOS data-zone pointer.
+	lea	.Control(pc),a0		; Control-C \ Pass the cancellation callback.
+	move.l	a6,-(sp)		; Save A6 across the PowerPacker call.
+	move.l	pp_Base-CD(a2),a6	; Select powerpacker.library.
+; _LVOppAllocCrunchInfo() (offset -96)
+;   Library name: powerpacker.library
+;   Short description: Allocate a compression context.
+;   C declaration: Not found in the available headers.
+;   Assembler register usage: D0=efficiency; D1=selected speed setting;
+;                             A0=callback; A1=user data; A6=library base.
+;   Input clarifications: The speed setting is chosen by the allocation probes above.
+;   Struct details of interest: The returned crunch info is saved for later cleanup.
+;   Results: This caller treats zero in D0 as allocation failure.
+	jsr	_LVOppAllocCrunchInfo(a6) ; Allocate the compression context.
+	move.l	(sp)+,a6		; Restore A6.
+	move.l	d0,pp_CrunchInfo-CD(a2)	; Save the returned context pointer.
+	Rbeq	L_OOMem			; Report failure if the pointer is zero.
+; Crunche le buffer \ Compress the buffer.
+	move.l	d0,a0			; CrunchInfo \ Pass the compression context.
+	movem.l	(sp)+,a1/d0-d1		; Restore the original length and efficiency; load the buffer into A1.
+	move.l	a6,-(sp)		; Save A6 across the PowerPacker call.
+	move.l	pp_Base-CD(a2),a6	; Select powerpacker.library.
+; _LVOppCrunchBuffer() (offset -108)
+;   Library name: powerpacker.library
+;   Short description: Compress a buffer using the allocated crunch info.
+;   C declaration: Not found in the available headers.
+;   Assembler register usage: A0=crunch info; A1=buffer; D0=input length;
+;                             D1=efficiency; A6=library base.
+;   Input clarifications: The caller subsequently writes the packed data from A1's buffer.
+;   Struct details of interest: The crunch info was allocated by ppAllocCrunchInfo.
+;   Results: This caller treats positive D0 as packed length, zero as abort and negative as failure.
+	jsr	_LVOppCrunchBuffer(a6)	; Compress the buffer.
+	move.l	(sp)+,a6		; Restore A6.
+	tst.l	d0			; Examine the compression result.
+	beq.s	.Erraborted		; Zero: take the abort error path.
+	bmi.s	.Errnopack		; Negative: report that the bank cannot be packed.
+; Retourne la longueur en D0 \ Return the length in D0.
+	movem.l	(sp)+,a2/d2		; Restore the caller's working registers.
+	rts
+.Erraborted
+	moveq	#9,d0			; Select runtime error 9.
+	Rjmp	L_Error			; Report the abort.
+.Errnopack
+	moveq	#3,d0			; Select "Cannot pack this bank".
+	Rbra	L_Custom		; Report the extension error.
+
+; 	Routine de test du control-c \ Control-C test callback.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; PowerPacker calls this routine with the user-data pointer on the stack.
+; It returns zero to stop or one to continue, without clearing the stored flag.
+.Control
+	movem.l	a0-a1/d1/a5,-(sp)	; Preserve four registers used by the callback.
+	move.l	4+4*4+3*4(sp),a5	; Recover the user-data pointer passed when allocating crunch info.
+	move.w	T_Actualise(a5),d0	; Read the AMOS update and control flags.
+	bclr	#BitControl,d0		; Test and clear bit 8 in the register copy only.
+	beq.s	.Cont			; The control bit was clear: continue.
+.Stop	moveq	#0,d0			; The control bit was set: request a stop.
+	bra.s	.Out
+.Cont	moveq	#1,d0			; Request that compression continue.
+.Out	movem.l	(sp)+,a0-a1/d1/a5	; Restore the saved registers.
+	rts
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 	Libere le crunchinfo \ Free the compression context.
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; A cleared saved pointer makes repeated cleanup calls safe.
+	Lib_Def	FreeCrunchInfo
+; - - - - - - - - - - - - -
+	Dload	a0			; Address the extension's data zone.
+	move.l	pp_CrunchInfo-CD(a0),d0	; Read the saved compression context.
+	beq.s	.Skip			; Nothing to free if the pointer is zero.
+	move.l	a6,-(sp)		; Save A6 across the PowerPacker call.
+	clr.l	pp_CrunchInfo-CD(a0)	; Clear the saved pointer before freeing it.
+	move.l	pp_Base-CD(a0),a6	; Select powerpacker.library.
+	move.l	d0,a0			; Pass the compression context.
+; _LVOppFreeCrunchInfo() (offset -102)
+;   Library name: powerpacker.library
+;   Short description: Free a PowerPacker compression context.
+;   C declaration: Not found in the available headers.
+;   Assembler register usage: A0=crunch info; A6=library base.
+;   Input clarifications: A0 is the saved nonzero context pointer.
+;   Struct details of interest: The context was allocated by ppAllocCrunchInfo.
+;   Results: Return convention not verified; this caller does not inspect it.
+	jsr	_LVOppFreeCrunchInfo(a6) ; Release the context.
+	move.l	(sp)+,a6		; Restore A6.
+.Skip	rts
+
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 	Ouvre la librairie pp \ Open the PowerPacker library.
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; Reuse an existing library base; otherwise open version 35 or newer.
+	Lib_Def	Openpplib
+; - - - - - - - - - - - - -
+	movem.l	a2/a6,-(sp)		; Preserve the caller's A2 and A6.
+	Dload	a2			; Address the extension's data zone.
+	move.l	pp_Base-CD(a2),d0	; Read the saved PowerPacker library base.
+	bne.s	.Open			; Reuse it if the library is already open.
+	lea	pp_Name-CD(a2),a1	; Address "powerpacker.library".
+	moveq	#35,d0			; Require at least version 35.
+	move.l	$4.w,a6			; Address exec.library.
+; _LVOOpenLibrary() (offset -552)
+;   Library name: exec.library
+;   Short description: Open a library and return its base pointer.
+;   C declaration: struct Library *OpenLibrary(STRPTR name, ULONG version);
+;   Assembler register usage: library = OpenLibrary(name, version)
+;                              D0              A1    D0
+;   Input clarifications: A1 points to "powerpacker.library"; D0 requests version 35.
+;   Struct details of interest: NA
+;   Results: Library base in D0, or NULL if the open fails.
+;   Further details: https://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_2._guide/node0367.html
+	jsr	_LVOOpenLibrary(a6)	; Open powerpacker.library through Exec.
+	move.l	d0,pp_Base-CD(a2)	; Save the returned library base.
+.Open	movem.l	(sp)+,a2/a6		; Restore the caller's A2 and A6.
+	tst.l	d0			; Check the existing or newly opened base.
+	beq.s	.Err			; Report failure if no base is available.
+	rts
+.Err	moveq	#1,d0			; Select "Cannot open powerpacker.library (v35)".
+	Rbra	L_Custom		; Report the extension error.
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 	Ferme la librairie pp \ Close the PowerPacker library.
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; Release any saved compression context before closing the library.
+	Lib_Def	Closepplib
+; - - - - - - - - - - - - -
+	Rbsr	L_FreeCrunchInfo	; Free the compression context if one is saved.
+	Dload	a0			; Address the extension's data zone.
+	move.l	pp_Base-CD(a0),d0	; Read the saved PowerPacker library base.
+	beq.s	.Skip			; Nothing to close if the base is zero.
+	clr.l	pp_Base-CD(a0)		; Clear the saved base before closing it.
+	move.l	d0,a1			; Pass the PowerPacker library base.
+	move.l	a6,-(sp)		; Save the caller's A6.
+	move.l	$4.w,a6			; Address exec.library.
+; _LVOCloseLibrary() (offset -414)
+;   Library name: exec.library
+;   Short description: Release an opened library.
+;   C declaration: void CloseLibrary(struct Library *library);
+;   Assembler register usage: CloseLibrary(library)
+;                                              A1
+;   Input clarifications: A1 is the saved powerpacker.library base.
+;   Struct details of interest: NA
+;   Results: none
+	jsr	_LVOCloseLibrary(a6)	; Close powerpacker.library through Exec.
+	move.l	(sp)+,a6		; Restore the caller's A6.
+.Skip	rts
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	= SQUASH(address,length,fast,speed,colour)
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; This wrapper calls the built-in Squasher, not powerpacker.library.
+; It returns the packed length in D3, or a negative Squasher result.
+	Lib_Par	Squash
+; - - - - - - - - - - - - -
+	Rjsr	L_SaveRegs		; Save D6/D7 for error handling.
+	move.l	d3,d6			; The last argument is the colour register number.
+	cmp.l	#32,d6			; Compare as an unsigned value.
+	Rbcc	L_FCall			; Reject colour values outside 0 through 31.
+	move.l	(a3)+,d7		; Pop the speed/search-length argument.
+	cmp.l	#256,d7
+	Rbcs	L_FCall			; Reject unsigned values below 256.
+	cmp.l	#4096,d7
+	Rbcc	L_FCall			; Reject unsigned values of 4096 or greater.
+	move.l	(a3)+,d5		; Pop the fast/pre-scan argument.
+	move.l	(a3)+,d1		; Pop the input length.
+	Rbls	L_FCall			; MOVE clears carry, so this rejects zero, not negative lengths.
+	move.l	(a3)+,d3		; Pop the input buffer address.
+	moveq	#0,d0			; Select compression in the Squasher entry.
+	lea	T_Actualise(a5),a0	; Pass the address used for Control-C checks.
+	movem.l	a3-a6/d6/d7,-(sp)	; Preserve AMOS registers across the Squasher.
+	Rbsr	L_Sq			; Compress the buffer; D3 receives the result.
+	movem.l	(sp)+,a3-a6/d6/d7	; Restore the registers saved around the call.
+	Rjsr	L_LoadRegs		; Restore the original D6/D7 and clear the error-save flag.
+	Ret_Int				; Return D3 as an AMOS integer.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	= UNSQUASH(address,lenght)
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; The built-in Unsquasher returns the unpacked length, -1 for a failed
+; data check, or -2 when it detects an out-of-bounds destination write.
+	Lib_Par	UnSquash
+; - - - - - - - - - - - - -
+	move.l	d3,d1			; The last argument is the packed length.
+	Rbls	L_FCall			; MOVE clears carry, so this rejects zero, not negative lengths.
+	move.l	(a3)+,d3		; Pop the packed buffer address.
+	moveq	#1,d0			; Select decompression in the Squasher entry.
+	movem.l	a3-a6/d6/d7,-(sp)	; Preserve AMOS registers across the Unsquasher.
+	Rbsr	L_Sq			; Decompress the buffer; D3 receives the result.
+	movem.l	(sp)+,a3-a6/d6/d7	; Restore the saved registers.
+	Ret_Int				; Return D3 as an AMOS integer.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	SQUASHER
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+	Lib_Def	Sq
+
+	Rdata
+*
+* Squasher II.
+*
+* Enhanced for varied speed (at a cost of very little inefficiency),
+* error checking and pre scan of memory for fast and efficient squashing!
+* Routine checks if enough memory is present for pre scan.You can
+* turn off pre scan if you want to test it in non scan but you have
+* enough memory for scan by setting d5 to -1.
+* This is totally compatible with the original ST Squasher.
+*
+*
+* Main Entry d0=0 for squash or d0<>0 for unsquash
+* (Check routines below for entry parameters)!
+*
+; The pre-scan code below actually skips the scan when D5 is zero;
+; a nonzero D5, including -1, attempts it. The SQUASH wrapper also
+; restricts D7 to 256..4095, regardless of the range stated below.
+
+Squasher:
+	tst.l	d0			; Select the operation.
+	bne	UnSquash		; Nonzero: decompress; zero falls through to Squash.
+********************************************************************
+*
+* Squash code from STOS!
+*
+*
+********************************************************************
+*Entry
+*	D7 Search length $80 to $1024 (works in non scan only)
+*	D5 -1 for enforced non scan
+*	D3 Address
+*	D1 Length
+*	D0 0 Squash
+*
+*Exit
+*	D3 Length positive
+*	   or
+*	   Error negative:-
+*		             -1 Squashed>=Normal
+; The implementation also returns -2 if compression is aborted.
+
+Squash:
+
+* Change the addresses
+; Patch the absolute-address operands of the Squasher's own instructions.
+; A0 is the T_Actualise address supplied by the SQUASH wrapper.
+	lea	_Test1(pc),a1		; Address the update-flag test instruction.
+	move.l	a0,2(a1)		; Replace its absolute address with T_Actualise.
+	lea	_Test2(pc),a1		; Address the Control-C bit test instruction.
+	move.l	a0,4(a1)		; Replace its absolute address after the bit-number word.
+	lea	_Colour(pc),a1		; Address the colour-writing instruction.
+	lsl.w	#1,d6			; Convert the colour register number to a byte offset.
+	add.l	#$DFF180,d6		; Add the address of the first hardware colour register.
+	move.l	d6,2(a1)		; Patch the colour instruction's destination address.
+* Load processor masks
+; Despite the original heading, the visible call obtains the current task;
+; its returned pointer is discarded when the registers are restored.
+	movem.l	a0-a6/d0-d7,-(sp)	; Preserve the address and data registers.
+	move.l	$4.w,a6			; Address exec.library.
+	sub.l	a1,a1			; Pass a null name for the current task.
+; _LVOFindTask() (offset -294; called here as FindTask)
+;   Library name: exec.library
+;   Short description: Find a task by name; a null name returns the current task.
+;   C declaration: struct Task *FindTask(STRPTR name);
+;   Assembler register usage: task = FindTask(name)
+;                              D0                     A1
+;   Input clarifications: A1 is null here, so FindTask returns the current task.
+;   Struct details of interest: NA
+;   Results: Pointer to the current task in D0; this block discards it.
+;   Further details: https://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_2._guide/node0352.html
+	jsr	FindTask(a6)		; Call the Exec FindTask vector.
+	movem.l	(sp)+,a0-a6/d0-d7	; Restore the saved registers, including D0.
+* Real squasher
+	lea	use_scan(pc),a0		; Address the pre-scan workspace pointer.
+	clr.l	(a0)			; Start with no pre-scan workspace.
+	tst.l	d5			; Check the fast/pre-scan argument.
+	beq.b	squash_entry		; Zero skips pre-scan; nonzero attempts it.
+pre_scan_mem:
+	movem.l	d0-d7,-(sp)		; Preserve the Squasher's input registers.
+
+	move.l	d3,a0			; Set the input start address.
+	move.l	d3,a1			; Start calculating the input end address.
+	add.l	d1,a1			; A1 points one byte beyond the input.
+
+	move.l	d1,d5			; Save the input length for the offset table.
+
+	move.l	#$10000*4,d0		; Request 65,536 longword slots for byte-pair addresses.
+	bsr	allocate_mem		; Allocate a cleared 256 KiB lookup table.
+	lea	use_scan(pc),a6		; Address the saved pre-scan pointer.
+	move.l	d0,(a6)			; Save the result and test for failure.
+	beq.b	exit_pre_scan_mem	; No workspace: continue without pre-scan.
+	move.l	d0,a4			; Keep the temporary lookup table in A4.
+
+	move.l	d5,d0			; Start with the input length.
+	lsl.l	#1,d0			; Request one word per input byte.
+	move.l	d0,4(a6)		; Save the allocation size in use_scan_size.
+	bsr	allocate_mem		; Allocate the cleared offset table.
+	move.l	d0,(a6)			; Replace use_scan with its address, or zero on failure.
+	beq.b	exit_mem_clean_up	; Free the temporary lookup table if allocation failed.
+
+
+	move.l	#$1024,d7		; Limit recorded match distances to $1024 bytes.
+	move.l	d0,a5			; Address the offset table.
+scan_loop:
+	move.b	(a1),d0			; Read the second byte; initially this is one byte past the input.
+	moveq.l	#0,d1			; Clear the byte-pair index.
+	move.b	-(a1),d1		; Step backwards and read the first byte.
+	lsl.l	#8,d1			; Place the first byte in the high half.
+	or.b	d0,d1			; Add the second byte to form the 16-bit pair.
+	lsl.l	#2,d1			; Convert the pair to a longword-table offset.
+	move.l	(a4,d1.l),d2		; Find the next recorded address for this pair.
+	beq.b	no_word_ahead		; Zero means this pair has not been seen yet.
+	sub.l	a1,d2			; Calculate the distance to the recorded address.
+	cmp.l	d7,d2
+	bhi.b	no_word_ahead		; Ignore distances greater than $1024.
+	move.l	a1,d4			; Calculate the current input position.
+	sub.l	a0,d4			; Make it relative to the input start.
+	lsl.l	#1,d4			; Convert it to a word-table offset.
+	move.w	d2,(a5,d4.l)		; Record the match distance at this position.
+no_word_ahead:
+	move.l	a1,(a4,d1.l)		; Record this address as the latest occurrence of the pair.
+	cmp.l	a0,a1			; Have we reached the input start?
+	bgt.b	scan_loop		; Continue while A1 is greater, using a signed comparison.
+
+exit_mem_clean_up:
+	move.l	a4,d1			; Pass the temporary lookup-table address.
+	move.l	#$10000*4,d0		; Pass its allocation size.
+	bsr	deallocate_mem		; Release the temporary lookup table.
+
+exit_pre_scan_mem:
+	movem.l	(sp)+,d0-d7		; Restore the original input registers.
+
+squash_entry:
+	MOVE.L	D3,D0			; Copy the input start address.
+	ADD.L	D0,D1			; Calculate the input end address.
+	lea	scan_ahead_count2(pc),a0
+	move.l	d7,(a0)			; Save the caller's speed/search-length setting.
+	LEA	start(PC),A0		; Address the Squasher's start and finish fields.
+	MOVE.L	D0,(A0)			; Save the input start.
+	MOVE.L	D0,4(A0)		; Initialize start2 to the same address.
+	MOVE.L	D1,8(A0)		; Save the input end in finish.
+	BRA	do_squash		; Begin compression.
+
+
+allocate_mem:
+	movem.l	d2-d7/a0-a6,-(sp)	; Preserve the caller's working registers.
+	move.l	#%10000000000000001,d1	; Request public, cleared memory.
+	move.l	4,a6			; Address exec.library.
+; _LVOAllocMem() (offset -198; called here by its vector offset)
+;   Library name: exec.library
+;   Short description: Allocate memory with the requested attributes.
+;   C declaration: APTR AllocMem(ULONG byteSize, ULONG requirements);
+;   Assembler register usage: memory = AllocMem(byteSize, requirements)
+;                              D0                 D0        D1
+;   Input clarifications: D0 is the requested size; D1 requests public, cleared memory.
+;   Struct details of interest: NA
+;   Results: Allocated address in D0, or zero if allocation fails.
+	jsr	-198(a6)		; Allocate the requested workspace.
+	movem.l	(sp)+,d2-d7/a0-a6	; Restore the preserved registers.
+	rts
+
+deallocate_mem:
+	movem.l	d0-d7/a0-a6,-(sp)	; Preserve the caller's registers.
+	move.l	d1,a1			; Pass the allocation address.
+	tst.l	d1
+	beq.b	not_alloc		; Do not call FreeMem for a null address.
+	move.l	4,a6			; Address exec.library; D0 still holds the size.
+; _LVOFreeMem() (offset -210; called here by its vector offset)
+;   Library name: exec.library
+;   Short description: Free a memory allocation.
+;   C declaration: void FreeMem(APTR memoryBlock, ULONG byteSize);
+;   Assembler register usage: FreeMem(memoryBlock, byteSize)
+;                                         A1          D0
+;   Input clarifications: A1 is the nonzero allocation address; D0 is its size.
+;   Struct details of interest: NA
+;   Results: none
+	jsr	-210(a6)		; Free the allocation.
+not_alloc:
+	movem.l	(sp)+,d0-d7/a0-a6	; Restore the caller's registers.
+	rts
+
+use_scan:
+	dc.l	0			; Pointer to the pre-scan offset table, or zero.
+use_scan_size:
+	dc.l	0			; Size of the pre-scan offset table in bytes.
+offset_for_msg:
+	dc.l	0			; Saved offset for the selected match.
+msg_length_code_index:
+	dc.w	0			; Storage for the selected match's table index.
+; Four entries per group, indexed by the match-length code.
+code_table:
+o0	dc.w	$0100			; Thresholds compared with match offsets.
+o2	dc.w	$0200
+o4	dc.w	$0400
+o6	dc.w	$1000
+
+o8	dc.w	8			; Number of offset bits to emit.
+oa	dc.w	9
+oc	dc.w	$A
+oe	dc.w	$C
+
+o10	dc.w	0			; Number of additional match-length bits.
+o12	dc.w	0
+o14	dc.w	0
+o16	dc.w	8
+
+o18	dc.w	2			; Number of code bits to emit.
+o1a	dc.w	3
+o1c	dc.w	3
+o1e	dc.w	3
+
+o20	dc.w	1			; Code values corresponding to those bit counts.
+o22	dc.w	4
+o24	dc.w	5
+o26	dc.w	6
+
+; Per-code counters incremented when matches are emitted.
+final_reg_load:
+o28	dc.w	0
+o2a	dc.w	0
+o2c	dc.w	0
+o2e	dc.w	0
+add_current_byte_count_tally:
+	dc.w	0			; Count emitted short literal runs.
+add_current_byte_large_count_tally:
+	dc.w	0			; Count emitted long literal runs.
+; Unlabelled original data; its purpose is not established here.
+	dc.w	0
+	DC.B	0,0,0,0
+	DC.B	$4D,$B8,$FF,$FF
+	DC.B	0,0,0,0
+	DC.B	0,0,0,0
+start	DC.l	0			; Input start address.
+start2	DC.l	0			; Initial output address.
+finish	DC.l	0			; Input end address.
+; Further unlabelled original data.
+	DC.B	0,7,0,0
+	DC.B	0,0,0,0
+	DC.B	0,0,0,0
+	DC.B	0,0
+scan_ahead_count:
+	DC.l	$1024			; Fixed look-ahead limit used by the Squasher.
+	DC.B	1,0
+end_address:
+	dc.l	0			; Saved end of the current search window.
+scan_ahead_count2:
+	DC.l	0			; Search-length setting copied from the caller's D7.
+
+do_squash:
+	MOVEA.L	start(PC),A0		; Address the next input byte.
+	MOVEA.L	finish(PC),A1		; Address the end of the input.
+	MOVEA.L	start2(PC),A2		; Address the next packed-output location.
+	MOVEQ	#1,D2			; Initialize the bit accumulator with its sentinel bit.
+	CLR.W	D1			; Start with no pending literal bytes.
+	CLR.L	D7			; Initialize the packed-data checksum.
+main_sq_loop:
+	BSR	main_sq_rtn		; Encode a literal or match and advance A0.
+	TST.B	D0			; Did the routine encode a literal byte?
+	BEQ.S	exit_main_sq_loop	; Zero indicates a match rather than a literal.
+	ADDQ.W	#1,D1			; Add the literal to the pending run.
+	CMPI.W	#$108,D1		; Has the run reached 264 bytes?
+	BNE.S	exit_main_sq_loop
+	BSR	add_current_byte_count	; Emit and clear a full literal run.
+exit_main_sq_loop:
+	CMPA.L	A0,A1			; Compare the input end with the current position.
+	BGT.S	main_sq_loop		; Continue while the end is greater, using a signed comparison.
+	BSR	add_current_byte_count	; Emit any remaining literal run.
+	BSR	insert_next_long	; Flush the current packed-data longword.
+
+	move.l	use_scan_size(pc),d0	; Pass the pre-scan table's allocation size.
+	move.l	use_scan(pc),d1		; Pass its address, or zero if no table was allocated.
+	bsr	deallocate_mem		; Free the table when present.
+	add.l	#32,a2			; Include the required 32-byte margin in the size check.
+	cmp.l	a2,a1			; Compare the input end with output position plus 32.
+	bhi.b	ok_squash		; Proceed only if the input end is strictly higher.
+	moveq.l	#-1,d3			; Otherwise return the compression-failed result.
+	rts
+ok_squash:
+	sub.l	#32,a2			; Restore the actual packed-output position.
+	MOVE.L	D7,(A2)+		; Append the packed-data checksum.
+	sub.l	start(PC),a1		; Calculate the original input length.
+	MOVE.L	A1,(A2)+		; Append that length.
+	MOVE.L	A2,d3			; Calculate the packed length including both trailer longs.
+	sub.l	start(pc),d3
+	RTS
+
+; Routine de test CONTROL-C \ Control-C test routine.
+; The absolute addresses below are patched when Squash starts.
+_Test2	bclr	#BitControl,$800000	; Test and clear the control bit in T_Actualise.
+	bne	squash_abort		; Abort if the bit was set.
+_Colour	move.w	a0,$DFF180		; Write A0's low word to the selected colour register.
+	bra.s	EndIt			; Continue the compression loop.
+
+main_sq_rtn:
+_Test1	tst.b	$800000		; Test the first byte at the patched T_Actualise address.
+	bmi.s	_Test2			; If its high bit is set, perform the control check.
+EndIt	MOVEA.L	A0,A3			; Start the fixed look-ahead bound at the current input.
+	ADDA.L	scan_ahead_count(PC),A3	; Add the fixed look-ahead limit.
+	CMPA.L	A1,A3			; Compare the bound with the input end.
+	BLE.S	not_over_end		; Keep it if it is at or before the end (signed).
+	MOVEA.L	A1,A3			; Otherwise clamp it to the input end.
+not_over_end:
+	move.l	a0,a4			; Start the search-length bound at the current input.
+	add.l	scan_ahead_count2(PC),a4 ; Add the caller's speed/search-length setting.
+	CMPA.L	A1,A4			; Compare this bound with the input end.
+	BLE.S	not_over_end2		; Keep it if it is at or before the end (signed).
+	MOVEA.L	A1,A4			; Otherwise clamp it to the input end.
+not_over_end2:
+	lea	last_match(pc),a5
+	move.l	a0,(a5)			; Initialize the last-match position.
+	lea	end_address(pc),a5
+	move.l	a4,(a5)			; Save the search-length bound.
+	MOVEQ	#1,D5			; Start with a one-byte literal as the best length.
+	MOVEA.L	A0,A5
+	addq.l	#1,a5			; Start looking for a match after the current byte.
+main_loop:
+
+	move.l	use_scan(pc),d4		; Is a pre-scan offset table available?
+	beq.b	no_scan			; No: search the input directly.
+	move.l	d4,a4			; Address the offset table.
+	move.l	last_match(pc),d4	; Read the previous match position.
+	sub.l	start(pc),d4		; Convert it to an input-relative position.
+	lsl.l	#1,d4			; Index the word-sized table entries.
+	moveq.l	#0,d3			; Clear the upper word before loading the offset.
+	move.w	(a4,d4.l),d3		; Read the distance to the next matching pair.
+	beq	leave_sq_main_rtn	; No further recorded match: finish the search.
+	add.l	last_match(pc),d3	; Convert the distance to an address.
+	move.l	d3,a5			; Use that address as the candidate.
+	bra.b	move_ahead		; Compare the candidate with the current input.
+last_match:
+	dc.l	0			; Position used to find the next candidate.
+no_scan:
+	MOVE.B	(A0),D3			; Read the first byte of the current pair.
+	MOVE.B	1(A0),D4		; Read the second byte.
+	move.l	end_address(pc),a4	; Load the direct-search bound.
+L22431C	CMP.B	(A5)+,D3		; Compare the first byte and advance the candidate.
+	BEQ.S	L22432C			; If it matches, check the second byte.
+L224324	CMPA.L	A5,A4		; Compare the search bound with the candidate.
+	BGT.S	L22431C			; Continue while the bound is greater (signed).
+	BRA	leave_sq_main_rtn	; No more candidates within the search bound.
+L22432C
+	cmp.b	(a5),d4			; Compare the second byte of the candidate pair.
+	bne.b	L224324			; Continue searching if it differs.
+	SUBQ.W	#1,A5			; Point back to the start of the matching pair.
+move_ahead:
+	lea	last_match(pc),a4
+	move.l	a5,(a4)			; Save the candidate position.
+	MOVEA.L	A0,A4			; Start comparing at the current input.
+	move.b	(a0),d3			; Keep the first two input bytes for further pair tests.
+	move.b	1(a0),d4
+L224330	cmp.b	(a4)+,(a5)+		; Compare bytes and advance both positions.
+	BNE.S	L22433A			; A difference ends this candidate comparison.
+	cmp.b	(a5),d3			; Does the next position begin with the input pair?
+	bne.b	no_match
+	cmp.b	1(a5),d4
+	bne.b	no_match
+	move.l	a0,-(sp)		; Preserve the input position while updating last_match.
+	lea	last_match(pc),a0
+	move.l	a5,(a0)			; Remember this further matching-pair position.
+	move.l	(sp)+,a0
+no_match:
+	CMPA.L	A5,A3			; Compare the fixed look-ahead bound with A5.
+	BGT.S	L224330			; Continue comparing while the bound is greater (signed).
+L22433A	MOVE.L	A4,D3			; Calculate the candidate length from A4.
+	SUB.L	A0,D3			; Make it relative to the input position.
+	SUBQ.L	#1,D3			; Exclude the last compared byte.
+	CMP.L	D3,D5			; Compare with the best length so far.
+	BGE.S	too_far			; Ignore candidates that are no longer (signed).
+	MOVE.L	A5,D4			; Calculate the candidate's encoded offset.
+	SUB.L	A0,D4
+	SUB.L	D3,D4
+	SUBQ.W	#1,D4			; Subtract one from the low word.
+	CMP.L	#4,D3
+	BLE.S	less_than_5_bytes_long	; Short matches use length-specific table entries.
+	MOVEQ	#6,D6			; Longer matches use the fourth table entry.
+	CMP.L	#$101,D3
+	BLT.S	less_than_257_bytes_long
+	MOVE.W	#$100,D3		; Cap the low word of the selected length at 256.
+less_than_257_bytes_long:
+	BRA.S	L22436A
+less_than_5_bytes_long:
+	MOVE.W	D3,D6			; Select an entry from the short match length.
+	SUBQ.W	#2,D6
+	LSL.W	#1,D6			; Convert the entry number to a word offset.
+L22436A	LEA	code_table(PC),A6	; Address the match encoding table.
+	CMP.W	0(A6,D6.W),D4		; Compare the offset's low word with its threshold.
+	BGE.S	too_far			; Reject it if greater than or equal (signed).
+	MOVE.L	D3,D5			; Save this candidate as the best length.
+	MOVE.L	A0,-(A7)		; Preserve the current input position.
+	LEA	offset_for_msg(PC),A0
+	MOVE.L	D4,(A0)			; Save the encoded offset.
+	LEA	msg_length_code_index(PC),A0
+	MOVE.B	D6,(A0)			; Save the table index.
+	MOVEA.L	(A7)+,A0		; Restore the input position.
+too_far:
+	CMPA.L	A5,A3			; Compare the fixed bound with the candidate position.
+	BGT	main_loop		; Look for another candidate while the bound is greater (signed).
+leave_sq_main_rtn:
+	CMP.L	#1,D5			; Was a match longer than one byte selected?
+	BEQ.S	byte_only		; No: encode one literal instead.
+	BSR	add_current_byte_count	; Finish any preceding literal run.
+	MOVE.B	msg_length_code_index(PC),D6 ; Recover the selected table index.
+	MOVE.L	offset_for_msg(PC),D3	; Load the saved match offset.
+	MOVE.W	8(A6,D6.W),D0		; Load its bit count.
+	BSR	add_d0_bits_from_d3	; Emit the offset bits.
+	MOVE.W	$10(A6,D6.W),D0	; Load the additional length bit count.
+	BEQ.S	L2243B4			; Skip the length field if the count is zero.
+	MOVE.L	D5,D3			; Use the selected match length.
+	SUBQ.W	#1,D3			; Encode its low word minus one.
+	BSR	add_d0_bits_from_d3	; Emit the length bits.
+L2243B4	MOVE.W	$18(A6,D6.W),D0	; Load the code bit count.
+	MOVE.W	$20(A6,D6.W),D3	; Load the code value.
+	BSR	add_d0_bits_from_d3	; Emit the match code.
+	ADDI.W	#1,$28(A6,D6.W)		; Increment the selected code's tally.
+	ADDA.L	D5,A0			; Advance past the selected match.
+	CLR.B	D0			; Return a zero byte to identify a match.
+	RTS
+
+byte_only:
+	MOVE.B	(A0)+,D3		; Read one literal byte and advance the input.
+	MOVEQ	#8,D0			; Emit eight bits from the byte.
+	BSR	add_d0_bits_from_d3	; Add the literal to the packed bitstream.
+	MOVEQ	#1,D0			; Return a nonzero byte to identify a literal.
+	RTS
+
+add_current_byte_count:
+	TST.W	D1			; Is there a pending literal run?
+	BEQ.S	add_current_byte_count_end ; Zero: nothing to emit.
+	MOVE.W	D1,D3			; Copy the run length into D3's low word.
+	CLR.W	D1			; Clear the pending run count.
+	CMP.W	#9,D3
+	BGE.S	add_current_byte_large_count ; Use the long-run encoding for counts of at least nine (signed).
+	MOVE.L	A0,-(A7)		; Preserve the input position.
+	LEA	add_current_byte_count_tally(PC),A0
+	ADDQ.W	#1,(A0)			; Count this short-run encoding.
+	MOVEA.L	(A7)+,A0		; Restore the input position.
+	SUBQ.W	#1,D3			; Encode the low-word count minus one.
+	MOVEQ	#5,D0			; Emit five bits from D3.
+	BRA	add_d0_bits_from_d3	; Tail-call the bitstream writer.
+add_current_byte_count_end:
+	RTS
+
+add_current_byte_large_count:
+	MOVE.L	A0,-(A7)		; Preserve the input position.
+	LEA	add_current_byte_large_count_tally(PC),A0
+	ADDQ.W	#1,(A0)			; Count this long-run encoding.
+	MOVEA.L	(A7)+,A0		; Restore the input position.
+	SUBI.W	#9,D3			; Encode the low-word run length minus nine.
+	ORI.W	#$700,D3		; Set the three high bits of the 11-bit code.
+	MOVEQ	#$B,D0			; Emit eleven bits from D3.
+	BRA	add_d0_bits_from_d3	; Tail-call the bitstream writer.
+
+add_d0_bits_from_d3:
+	SUBQ.W	#1,D0			; Convert the requested bit count to a DBF counter.
+add_bits_loop:
+	LSR.L	#1,D3			; Shift the next low bit into the extend flag.
+	ROXL.L	#1,D2			; Append it to the bit accumulator.
+	BCS.S	insert_next_long2	; The sentinel shifted out: write the full longword.
+	DBF	D0,add_bits_loop	; Continue until the requested bits are added.
+	RTS
+insert_next_long:
+	CLR.W	D0			; Flush once without adding further bits.
+insert_next_long2:
+	cmp.l	a2,a1			; Compare the input end with the output position.
+	bls.b	inefficient_compression	; Reject if the output position has reached or passed the end.
+; The comparison checks the write's starting address, not its full four-byte extent.
+	MOVE.L	D2,(A2)+		; Write the accumulator and advance the output.
+	EOR.L	D2,D7			; Add the longword to the XOR checksum.
+	MOVEQ	#1,D2			; Reset the accumulator's sentinel bit.
+	DBF	D0,add_bits_loop	; Continue if bits remain after a full longword.
+	RTS
+
+inefficient_compression:
+	move.l	a1,a2			; Set the output position to the input end.
+	moveq.l	#-1,d0			; Return -1 from the bitstream writer.
+	rts				; Its caller continues; the final size check fails.
+squash_abort:
+	move.l	use_scan_size(pc),d0	; Pass the pre-scan table's allocation size.
+	move.l	use_scan(pc),d1		; Pass its address, or zero if no table was allocated.
+	bsr	deallocate_mem		; Free the table when present.
+	moveq	#-2,d3			; Return the Squasher's abort result.
+	addq.l	#4,sp			; Discard main_sq_rtn's return address.
+	rts				; Return directly to the SQUASH wrapper.
+
+**********************************
+*Entry
+*
+*	D3 Address
+*	D1 Length
+*	D0 1 Unsquash
+*
+*Exit
+*	D3 Unsquashed Length positive
+*	   or
+*	   Error negative:-
+*			     -1 Check on data bad!
+*			     -2 Unsquasher was going to overwrite
+*				memory that was out of bounds!
+; The packed stream and output share the buffer at D3. The decoder reads
+; backwards and writes backwards from the unpacked end stored in the trailer.
+; Its checks below guard the output's lower bound, not all source reads or the
+; actual capacity of the destination buffer.
+UnSquash:
+	MOVE.L	D3,D0			; Copy the packed buffer's start address.
+	ADD.L	D0,D1			; Calculate the packed buffer's end address.
+	MOVEA.L	D1,A0			; Read the packed stream backwards from its end.
+	MOVEA.L	D0,A1			; Keep the buffer start as the output lower bound.
+	MOVEA.L	-(A0),A2		; Read the original length from the trailer.
+	move.l	a2,d7			; Save that length for the success result.
+	ADDA.L	A1,A2			; Point A2 to the end of the unpacked output.
+	MOVE.L	-(A0),D5		; Read the stored XOR checksum.
+	MOVE.L	-(A0),D0		; Load the final packed-data longword.
+	EOR.L	D0,D5			; Include it in the checksum calculation.
+L22446E	LSR.L	#1,D0			; Read the next control bit.
+	BNE.S	L224476			; Continue if bits remain in the current longword.
+	BSR	L2244E8			; Otherwise refill D0 and obtain the bit.
+L224476	BCS.S	L2244AE			; A set bit selects the extended code path.
+	MOVEQ	#8,D1			; Default to an eight-bit match offset.
+	MOVEQ	#1,D3			; Default to a two-byte match (DBF count 1).
+	LSR.L	#1,D0			; Read the next control bit.
+	BNE.S	L224484
+	BSR	L2244E8			; Refill if needed.
+L224484	BCS.S	L2244D4			; A set bit selects the two-byte match.
+	MOVEQ	#3,D1			; Otherwise read a three-bit literal-run count.
+	CLR.W	D4			; No extra literal-count bias.
+L22448A	BSR	L2244F4			; Read D1 bits into D2.
+	MOVE.W	D2,D3			; Use the decoded value as the literal DBF count.
+	ADD.W	D4,D3			; Add the long-run bias, if any.
+L224492	MOVEQ	#7,D1			; Prepare to read eight bits for one literal.
+L224494	LSR.L	#1,D0			; Read the next packed bit.
+	BNE.S	L22449A
+	BSR.S	L2244E8			; Refill if needed.
+L22449A	ROXL.L	#1,D2			; Shift the bit into the decoded byte.
+	DBF	D1,L224494		; Repeat for all eight bits.
+	cmp.l	a1,a2			; Compare the output position with the lower bound.
+	ble.b	bad_squash_mem		; Reject a write at or below the start (signed).
+	MOVE.B	D2,-(A2)		; Write the literal backwards.
+	DBF	D3,L224492		; Decode the remaining literals.
+	BRA.S	L2244E0			; Check whether output is complete.
+L2244A8	MOVEQ	#8,D1			; Read an eight-bit long literal-run count.
+	MOVEQ	#8,D4			; Add eight to its DBF count.
+	BRA.S	L22448A
+L2244AE	MOVEQ	#2,D1			; Read the two-bit extended code.
+	BSR.S	L2244F4
+	CMP.B	#2,D2
+	BLT.S	L2244CA			; Codes 0 and 1 select short matches.
+	CMP.B	#3,D2
+	BEQ.S	L2244A8			; Code 3 selects a long literal run.
+	MOVEQ	#8,D1			; Code 2: read the match-length field.
+	BSR.S	L2244F4
+	MOVE.W	D2,D3			; Use it as the match DBF count.
+	MOVE.W	#$C,D1			; Read a 12-bit match offset.
+	BRA.S	L2244D4
+L2244CA	MOVE.W	#9,D1			; Select a 9- or 10-bit offset.
+	ADD.W	D2,D1
+	ADDQ.W	#2,D2			; Convert code 0/1 to DBF count 2/3.
+	MOVE.W	D2,D3			; The resulting match has three or four bytes.
+L2244D4	BSR.S	L2244F4			; Read the match offset into D2.
+L2244D6	SUBQ.W	#1,A2			; Move backwards to the next output byte.
+	cmp.l	a1,a2			; Compare it with the output lower bound.
+	blt.b	bad_squash_mem		; Reject an address below the start (signed).
+	MOVE.B	0(A2,D2.W),(A2)		; Copy a byte from the decoded offset ahead.
+	DBF	D3,L2244D6		; Repeat for the rest of the match.
+L2244E0	CMPA.L	A2,A1			; Compare the output start with the current position.
+	BLT.S	L22446E			; Continue while output remains (signed).
+	tst.l	d5			; Does the accumulated XOR checksum equal zero?
+	beq.b	check_ok
+	moveq.l	#-1,d3			; Return the failed-check result.
+	rts
+check_ok:
+	move.l	d7,d3			; Return the original unpacked length.
+	RTS
+bad_squash_mem:
+	moveq.l	#-2,d3			; Return the output lower-bound error.
+	rts
+
+; Refill the reverse bitstream and return its next bit in carry and extend.
+L2244E8	MOVE.L	-(A0),D0		; Read the preceding packed longword.
+	EOR.L	D0,D5			; Fold it into the XOR checksum.
+	MOVE.B	#$10,CCR		; Set extend and clear the other condition flags.
+	ROXR.L	#1,D0			; Insert a sentinel at bit 31 and shift bit 0 into carry/extend.
+	RTS
+
+; Read D1 bits from the reverse stream into D2's low word.
+L2244F4	SUBQ.W	#1,D1			; Convert the bit count to a DBF counter.
+	CLR.W	D2			; Clear the low word of the result.
+L2244F8	LSR.L	#1,D0			; Shift the next stream bit into extend.
+	BNE.S	L224506			; Use it if the accumulator has not emptied.
+	MOVE.L	-(A0),D0		; Otherwise read the preceding packed longword.
+	EOR.L	D0,D5			; Fold it into the XOR checksum.
+	MOVE.B	#$10,CCR		; Set extend for the new sentinel bit.
+	ROXR.L	#1,D0			; Insert the sentinel and shift out the next stream bit.
+L224506	ROXL.L	#1,D2			; Append the bit from extend to the result.
+	DBF	D1,L2244F8		; Repeat for the remaining bits.
+	RTS
+
+
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	ERROR MESSAGES...
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; D0 selects a zero-based message from the table below.
+	Lib_Def	Custom
+; - - - - - - - - - - - - -
+	lea	ErrMess(pc),a0		; Address the extension's message table.
+	moveq	#0,d1			; Can be trapped: allow extension errors to be trapped.
+	moveq	#ExtNb,d2		; Number of extension: pass the zero-based extension number.
+	moveq	#0,d3			; IMPORTANT!!! Select the supplied table in the compiled runtime.
+	Rjmp	L_ErrorExt		; Jump to routine... Dispatch the error.
+ErrMess	dc.b	"Cannot run 1.3 compiled procedures under AMOSPro",0
+	dc.b	"Cannot open powerpacker.library (v35)",0
+	dc.b	"Not a powerpacked memory bank",0
+	dc.b	"Cannot pack this bank",0
+	even				; Align the following code to a word boundary.
+
+;	"No errors" routine
+; ~~~~~~~~~~~~~~~~~~~~~~~~~
+; D0 is left unchanged. In the compiled runtime, nonzero D3 selects an
+; empty extension message rather than looking up a message in a table.
+	Lib_Def	NoErrors
+	moveq	#0,d1			; Allow extension errors to be trapped.
+	moveq	#ExtNb,d2		; Pass the zero-based extension number.
+	moveq	#-1,d3			; Select no-message mode in the compiled runtime.
+	Rjmp	L_ErrorExt		; Dispatch using the caller's D0.
+
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 	Welcome message
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+C_Title
+; - - - - - - - - - - - - -
+	dc.b	"AMOSPro Compiler extension V " ; Begin the welcome string.
+	Version				; Append the version string and its NUL terminator.
+	dc.b	0,"$VER: "		; Add another NUL, then the version-tag prefix.
+	Version				; Append the version string and its NUL terminator.
+	dc.b	0			; Add a second NUL after the version string.
+	Even				; Align the following data to a word boundary.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 	Finish the library
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+	Lib_End				; Define the final library label and advance the function count.
+; - - - - - - - - - - - - -
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+C_End	dc.w	0			; Mark the end of the title region with a zero word.

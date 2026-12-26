@@ -1,0 +1,1506 @@
+;---------------------------------------------------------------------
+;
+;  Published under the MIT Licence
+;
+;  Copyright (c) 1992 Europress Software
+;  Copyright (c) 2020 Francois Lionet
+;
+;  Permission is hereby granted, free of charge, to any person
+;  obtaining a copy of this software and associated documentation
+;  files (the "Software"), to deal in the Software without
+;  restriction, including without limitation the rights to use,
+;  copy, modify, merge, publish, distribute, sublicense, and/or
+;  sell copies of the Software, and to permit persons to whom the
+;  Software is furnished to do so, subject to the following
+;  conditions:
+;
+;  The above copyright notice and this permission notice shall be
+;  included in all copies or substantial portions of the Software.
+;
+;  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+;  EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+;  OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+;  NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+;  HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+;  WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+;  ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR
+;  THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+;
+;---------------------------------------------------------------------
+
+		Include	"+AMOS_Includes.s"	; Import shared assembly definitions and macros.
+		OPT	P+			; Enable the assembler's P+ option.
+
+		dc.w	LInit			; Store the offset from DebPrg to the FInit entry.
+
+; Calcul de la taille des buffers de travail \ Calculate the work-buffer size.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+TBufParams	equ	256			; Size of the BasA3 parameter buffer.
+; LDataWork is the total byte count of the fixed workspace buffers, not an allocation.
+; The header assigns their addresses backwards from the end of this area.
+; Terms, in the same order as the expression and address setup:
+;   32                 BufLabel: label-expression buffer
+;   BbLong             BufBob: BOB drawing structure
+;   12*2               MnTDraw: menu-outline drawing buffer
+;   AAreaSize*5+6      AREAFILL workspace; AAreaSize is 16 in +Equ.s
+;   24                 AAreaInfo: AREAFILL information
+;   16                 BufAMSC: IFF loading buffer
+;   12                 BufCCRT: CCRT chunk buffer
+;   70*3               BufCMAP: CMAP chunk buffer
+;   4                  BufCAMG: CAMG chunk buffer
+;   20                 BufBMHD: BMHD chunk buffer
+;   108                DirFNeg: negative directory filter
+;   108                Name2: second disk-name buffer
+;   256                Name1: main disk-name buffer
+;   TBuffer            Buffer: general-purpose buffer (1024 bytes in +Equ.s)
+;   TBufParams         BasA3: parameter buffer (256 bytes)
+; The compiler formula adds TBufParams to the matching interpreter workspace.
+LDataWork	equ	32+BbLong+12*2+(AAreaSize*5+6)+24+16+12+70*3+4+20+108+108+256+TBuffer+TBufParams
+
+;---------------------------------------------------------------------
+;   ***  ***  **   ** ****  **** **    **    **   **   **  ***   ***
+;  **   ** ** *** *** ** **  **  **    **   ****  *** *** ** ** **
+;  **   ** ** ** * ** ** **  **  **   **   **  ** ** * ** ** **  ***
+;  **   ** ** **   ** ****   **  **        ****** **   ** ** **    **
+;  **   ** ** **   ** **     **  **        **  ** **   ** ** ** *  **
+;   ***  ***  **   ** **    **** ****      **  ** **   **  ***   ***
+;---------------------------------------------------------------------
+; Entete programme objet \ Object-program header.
+;---------------------------------------------------------------------
+
+DebPrg	move.l	#0,d2			; Les flags \ Clear the startup flags.
+	move.l	#0,d3			; Decalage librairie \ Clear the library offset.
+
+;-----> Debut normal \ Normal startup entry.
+; Standard entry point for the compiled program header.
+CliStart
+	lea	DebPrg(pc),a4			; Set A4 to the base of this program header.
+	move.l	a4,Header_DebPrg-DebPrg(a4)	; Store the header base in its pointer field.
+
+; Entree en cas de backstart \ Entry used for backstart.
+BackIn	move.l	sp,Header_Pile-DebPrg(a4)	; Save the incoming stack pointer in the header.
+	movem.l	a0/d0,-(sp)			; Preserve the command-line pointer and length.
+
+	moveq	#0,d4				; Pas de message! \ Initialize the Workbench message pointer to zero.
+	moveq	#0,d5				; Clear D5 before startup.
+	moveq	#0,d6				; Clear D6 before startup.
+	move.l	$4.w,a6				; Load the Exec library base.
+
+; Workbench? \ Handle a Workbench launch if no skip condition applies.
+; ~~~~~~~~~~
+	btst	#FHead_PRun,d2		; Pas si PRUN \ Skip Workbench message handling for PRUN.
+	bne.s	.Cli			; The PRUN flag bypasses the Workbench path.
+	btst	#FHead_Backed,d2	; Backstart? \ Check whether this is a backstart launch.
+	bne.s	.Cli			; Backstart mode bypasses the Workbench message path.
+	sub.l	a1,a1			; Clear A1 so FindTask searches for the current task.
+; _LVOFindTask() (offset -294)
+;   Library name: exec.library
+;   Short description: Find a task by name; a null name returns the current task.
+;   C declaration: struct Task *FindTask(STRPTR name);
+;   Assembler register usage: task = FindTask(name)
+;                              D0                     A1
+;   Input clarifications: A1 is null here, so FindTask returns the current task.
+;   Struct details of interest: The current task is a Process; pr_CLI is at $00ac.
+;   Results: Pointer to the current task in D0.
+;   Further details: https://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_2._guide/node0352.html
+	jsr	_LVOFindTask(a6)		; Get the current task.
+	move.l	d0,a0			; Keep the task pointer in A0.
+	tst.l	$ac(a0)			; Test whether the task has a CLI context.
+	bne.s	.Cli			; Skip Workbench handling when a CLI context is present.
+	lea	$5c(a0),a0		; Address the Workbench startup-message port.
+	move.l	a0,-(sp)		; Preserve the port address across WaitPort.
+; _LVOWaitPort() (offset -384; called here by its vector offset)
+;   Library name: exec.library
+;   Short description: Wait for a message to arrive at the specified port.
+;   C declaration: void WaitPort(struct MsgPort *port);
+;   Assembler register usage: WaitPort(port)
+;                              A0
+;   Input clarifications: A0 points to this process's Workbench startup-message port.
+;   Results: None; returns when the port has a message.
+;   Further details: https://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_2._guide/node038C.html
+	jsr	-384(a6)		; WaitPort \ Wait for a message on the port.
+	move.l	(sp)+,a0		; Restore the port address for GetMsg.
+; _LVOGetMsg() (offset -372; called here by its vector offset)
+;   Library name: exec.library
+;   Short description: Retrieve the next message from a message port.
+;   C declaration: struct Message *GetMsg(struct MsgPort *port);
+;   Assembler register usage: message = GetMsg(port)
+;                              D0                    A0
+;   Input clarifications: A0 points to the Workbench startup-message port.
+;   Results: Pointer to the next available message in D0, or null if none.
+;   Further details: https://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_2._guide/node035A.html
+	jsr	-372(a6)		; GetMsg \ Retrieve the startup message.
+	move.l	d0,d4			; Save the startup-message pointer.
+.Cli
+
+; Init dos.library
+; ~~~~~~~~~~~~~~~~
+	moveq	#0,d0			; Accept any dos.library version.
+	lea	DosName(pc),a1		; Address the NUL-terminated library name.
+; _LVOOpenLibrary() (offset -552)
+;   Library name: exec.library
+;   Short description: Open a library and return its base pointer.
+;   C declaration: struct Library *OpenLibrary(STRPTR name, ULONG version);
+;   Assembler register usage: library = OpenLibrary(name, version)
+;                              D0              A1    D0
+;   Input clarifications: A1 points to DosName (dos.library); D0=0 accepts any version.
+;   Struct details of interest: NA
+;   Results: Library base in D0, or NULL if the open fails.
+;   Further details: https://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_2._guide/node0367.html
+	jsr	_LVOOpenLibrary(a6)	; Open dos.library through Exec.
+	move.l	d0,d5			; Save the dos.library base for later DOS calls.
+	beq	Abort_Panic		; Abort startup if dos.library could not be opened.
+
+; Init INTUITION library
+; ~~~~~~~~~~~~~~~~~~~~~~
+	moveq	#0,d0			; Accept any intuition.library version.
+	lea	IntName(pc),a1		; Address the NUL-terminated library name.
+; _LVOOpenLibrary() (offset -552)
+;   Library name: exec.library
+;   Short description: Open a library and return its base pointer.
+;   C declaration: struct Library *OpenLibrary(STRPTR name, ULONG version);
+;   Assembler register usage: library = OpenLibrary(name, version)
+;                              D0              A1    D0
+;   Input clarifications: A1 points to IntName (intuition.library); D0=0 accepts any version.
+;   Struct details of interest: NA
+;   Results: Library base in D0, or NULL if the open fails.
+;   Further details: https://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_2._guide/node0367.html
+	jsr	_LVOOpenLibrary(a6)	; Open intuition.library through Exec.
+	move.l	d0,d6			; Save the intuition.library base for later calls.
+	beq	Abort_Panic		; Abort startup if intuition.library could not be opened.
+
+; Si workbench, change le directory >>> Directory du programme \ If launched from Workbench, make the program's directory current.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	tst.l	d4			; Was a Workbench startup message retrieved?
+	beq.s	.Cli2			; No message: keep the current directory.
+	move.l	d4,a2			; Keep the WBStartup message pointer.
+	move.l	$24(a2),d0		; Get sm_ArgList, the array of WBArg entries.
+	beq.s	.Cli2			; No argument list: keep the current directory.
+	move.l	d0,a0			; Address the WBArg array.
+	move.l	(a0),d1			; Get the first WBArg.wa_Lock (a BPTR).
+	beq.s	.Cli2			; No directory lock: keep the current directory.
+	move.l	d5,a6			; Load the dos.library base.
+; _LVOCurrentDir() (offset -126)
+;   Library name: dos.library
+;   Short description: Set the current directory.
+;   C declaration: BPTR CurrentDir(BPTR lock);
+;   Assembler register usage: oldLock = CurrentDir(lock)
+;                              D0                  D1
+;   Input clarifications: D1 is the first WBArg.wa_Lock, the new directory lock.
+;   Struct details of interest: WBArg.wa_Lock is the first field of each WBArg entry.
+;   Results: Previous current-directory lock in D0; not used here.
+	jsr	_LVOCurrentDir(a6)	; Set the current directory to the first argument's lock.
+.Cli2
+
+; Reserve une zone de donnees pour le header \ Reserve space for the header data area.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; RUN-SHORT also branches here after reloading the program hunks.
+ReRun_Short
+	move.l	#H_DZLong,d0		; Longueur \ Size of the header data fields.
+	move.l	#Public|Clear,d1	; Flags \ Request public, cleared memory.
+	lea	Header_DZ(pc),a0	; Address the slot where A0_Reserve stores the allocation pointer.
+; A0_Reserve adds a four-byte size prefix and returns the data-area address in A0.
+	bsr	A0_Reserve		; Allocate the header data area.
+	beq	Abort_Mem		; Abort startup if the allocation failed.
+	move.l	a0,a4			; Keep the allocated header base in A4.
+	move.l	d5,H_DosBase(a4)	; Store the dos.library base in the header.
+	move.l	d6,H_IntBase(a4)	; Store the intuition.library base in the header.
+	move.l	d4,H_Message(a4)	; Store the Workbench startup message, or zero for CLI.
+
+;	Preparation du programme \ Prepare the program.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; Shared entry for initial startup and subsequent RUN-NORMAL reloads.
+ReRun_Normal
+	move.l	d2,H_Flags(a4)		; Flags header \ Save the program flags in the header.
+
+; Numbered load sections map to 8-byte H_Load entries (section number - 1):
+;   1 -> +0*8: program; 2 -> +1*8: libraries; 3 -> +2*8: relocation data.
+;   4 -> +3*8: AMOS library (its data area is allocated separately).
+;   5 -> +4*8: MOUSE.ABK; 6 -> +5*8: system environment.
+;   7 -> +6*8: default dialog bank; 8 -> +7*8: error messages.
+;   9-12 -> +8*8 through +11*8: additional bank hunks, loaded in a loop.
+; 1 : programme \ 1: main program hunk.
+	lea	H_Load+0*8(a4),a6	; Address the first hunk-list entry (program).
+; DecHunk returns the decoded hunk address in A1 and status in D0: 1=loaded, 0=end, -1=out of memory.
+	bsr	DecHunk			; Decode or decompress the program hunk.
+	bmi	Abort_Mem		; Abort startup if loading failed.
+	move.l	a1,a2			; Programme >>> A2 \ Keep the program base in A2.
+	move.l	a1,H_Program(a4)	; Save the program base in the header.
+
+; 2 : librairies \ 2: library hunk.
+	lea	H_Load+1*8(a4),a6	; Address the second hunk-list entry (libraries).
+	bsr	DecHunk			; Decode or decompress the library hunk; its base is returned in A1.
+	bmi	Abort_Mem		; Abort startup if loading failed.
+	move.l	a1,a3			; Librairies >> A3 \ Keep the library hunk base in A3.
+	add.l	a3,d3			; Add the loaded library base to the library offset in D3.
+	move.l	d3,H_Libraries(a4)	; Adresse absolue (a4) \ Save the absolute library base expected in A4.
+
+; 3 : relocation \ 3: relocation hunk.
+	lea	H_Load+2*8(a4),a6	; Address the third hunk-list entry (relocation data).
+	bsr	DecHunk			; Decode or decompress the relocation hunk; A1 receives its table.
+	bmi	Abort_Mem		; Abort startup if loading failed.
+	bsr	H_Reloc			; Apply the table to the program (A2) and libraries (A3).
+	bsr	EffLastLoad		; Free the relocation hunk and clear its tracking entry.
+
+; 4-5 : amos.library + datazone + mouse.abk
+; PRUN skips hunks 4-6; RUN skips hunks 4-5 but continues with the environment hunk.
+	btst	#FHead_PRun,Head_Flags(a4)	; PRun? \ Is this a PRUN launch?
+	bne	.PRunne			; Yes: bypass AMOS, mouse, and environment hunks.
+	btst	#FHead_Run,Head_Flags(a4)	; Run? \ Is this a RUN launch?
+	bne	.Runne			; Yes: bypass AMOS and mouse hunks.
+
+	lea	H_Load+3*8(a4),a6	; Address hunk-list entry 4 (AMOS library).
+	bsr	DecHunk			; Decode or decompress the AMOS library hunk.
+	bmi	Abort_Mem		; Abort startup if loading failed.
+	tst.l	(a1)			; Une librairie? \ Is an AMOS library hunk embedded here?
+	bne.s	.Libhere		; Yes: use the embedded library hunk.
+	bsr	EffLastLoad		; Non, on enleve de la memoire \ No: free this hunk before disk loading.
+	move.l	a6,-(sp)		; Et on charge du disque \ Preserve the hunk-list cursor while loading from disk.
+	move.l	H_DosBase(a4),a6	; Load dos.library's base for LoadSeg.
+	lea	LibName2(pc),a0		; APSystem/amos.library \ Try the first candidate path.
+	move.l	a0,d1			; Pass the NUL-terminated path in D1.
+; _LVOLoadSeg() (offset -150)
+;   Library name: dos.library
+;   Short description: Load an executable and return its segment list.
+;   C declaration: BPTR LoadSeg(CONST_STRPTR name);
+;   Assembler register usage: segList = LoadSeg(name)
+;                              D0       D1
+;   Input clarifications: D1 points to LibName2, the first path (APSystem/amos.library).
+;   Struct details of interest: NA
+;   Results: Segment-list BPTR in D0; 0 if this path cannot be loaded.
+	jsr	_LVOLoadSeg(a6)		; Try loading AMOS from the first path.
+	tst.l	d0			; Did LoadSeg return a segment list?
+	bne.s	.Ok			; Yes: stop searching.
+	lea	LibName3(pc),a0		; libs/amos.library \ Try the second candidate path.
+	move.l	a0,d1			; Pass the second path in D1.
+; _LVOLoadSeg() (offset -150)
+;   Library name: dos.library
+;   Short description: Load an executable and return its segment list.
+;   C declaration: BPTR LoadSeg(CONST_STRPTR name);
+;   Assembler register usage: segList = LoadSeg(name)
+;                              D0       D1
+;   Input clarifications: D1 points to LibName3, the second path (libs/amos.library).
+;   Struct details of interest: NA
+;   Results: Segment-list BPTR in D0; 0 if this path cannot be loaded.
+	jsr	_LVOLoadSeg(a6)		; Try loading AMOS from the second path.
+	tst.l	d0			; Did the second attempt succeed?
+	bne.s	.Ok			; Yes: stop searching.
+	lea	LibName1(pc),a0		; libs:amos.library \ Try the LIBS: assign as the final path.
+	move.l	a0,d1			; Pass the final path in D1.
+; _LVOLoadSeg() (offset -150)
+;   Library name: dos.library
+;   Short description: Load an executable and return its segment list.
+;   C declaration: BPTR LoadSeg(CONST_STRPTR name);
+;   Assembler register usage: segList = LoadSeg(name)
+;                              D0       D1
+;   Input clarifications: D1 points to LibName1, the final path (libs:amos.library).
+;   Struct details of interest: NA
+;   Results: Segment-list BPTR in D0; 0 if this path cannot be loaded.
+	jsr	_LVOLoadSeg(a6)		; Try loading AMOS from the LIBS: assign.
+.Ok	move.l	(sp)+,a6		; Restore the hunk-list cursor.
+	move.l	d0,H_WSegment(a4)	; Adresse du segment \ Save the returned segment-list BPTR for cleanup.
+	lsl.l	#2,d0			; Convert the segment-list BPTR to a byte address.
+	beq	Abort_Lib		; Abort if none of the disk paths loaded the library.
+	addq.l	#4,d0			; Skip the segment-list header to reach the code.
+	move.l	d0,a1			; Pass the AMOS library entry address in A1.
+.Libhere
+	move.l	a1,a3			; Keep the AMOS library entry address in A3.
+	move.l	a3,H_WAddress(a4)	; Adresse amos.library \ Save the AMOS library entry address.
+
+; Reserve la zone de datas... \ Allocate the runtime data and workspace areas.
+; Total size: LDataWork buffers + DataLong runtime data + the AMOS library's data area.
+	move.l	#LDataWork+DataLong,d0	; Longueur buffers travail \ Workspace and runtime-data size.
+	add.l	8(a3),d0		; + Longueur datas W \ Add the AMOS library data-area size.
+	move.l	d0,d2			; Keep the combined allocation size in D2.
+	lea	H_DataZone(a4),a0	; Address the header slot for the allocated data area.
+	move.l	#Public|Clear,d1	; Flags \ Request public, cleared memory.
+	bsr	A0_Reserve		; Allocate the full data area and store its pointer in H_DataZone.
+	beq	Abort_Mem		; Abort startup if the allocation fails.
+	lea	LDataWork(a0),a5	; Skip fixed work buffers to the AMOS library data area.
+	move.l	a5,a0			; Start assigning workspace addresses from this boundary.
+	add.l	8(a3),a5		; Advance past AMOS library data to the runtime data area.
+	move.l	a5,H_DataA5(a4)	; Save the runtime data-area base in the header.
+; Trouve toutes les adresses de buffers de travail \ Assign addresses to the workspace buffers.
+; A0 starts at the end of LDataWork; each negative LEA reserves space backwards.
+	lea	-32(a0),a0		; Reserve 32 bytes for label expressions.
+	move.l	a0,BufLabel(a5)		; Buffer label expression \ Save the label-expression buffer address.
+	lea	-BbLong(a0),a0		; Reserve the BOB drawing structure.
+	move.l	a0,BufBob(a5)		; Buffer dessin d'un bob \ Save the BOB drawing-buffer address.
+	lea	-12*2(a0),a0		; Reserve two 12-byte menu-outline buffers.
+	move.l	a0,MnTDraw(a5)		; Buffer outline menus \ Save the menu-outline buffer address.
+	lea	-(AAreaSize*5+6)(a0),a0	; Reserve the AREAFILL workspace.
+	move.l	a0,AAreaBuf(a5)		; Zone pour les AREAFILL \ Save the AREAFILL workspace address.
+	lea	-24(a0),a0		; Reserve 24 bytes for AREAFILL information.
+	move.l	a0,AAreaInfo(a5)	; Save the AREAFILL information address.
+	lea	-16(a0),a0		; Reserve 16 bytes for IFF loading.
+	move.l	a0,BufAMSC(a5)		; Buffers chargement IFF \ Save the IFF buffer address.
+	lea	-12(a0),a0		; Reserve 12 bytes for a CCRT chunk.
+	move.l	a0,BufCCRT(a5)		; Save the CCRT chunk address.
+	lea	-70*3(a0),a0		; Reserve 210 bytes for a CMAP chunk.
+	move.l	a0,BufCMAP(a5)		; Save the CMAP chunk address.
+	lea	-4(a0),a0		; Reserve 4 bytes for a CAMG chunk.
+	move.l	a0,BufCAMG(a5)		; Save the CAMG chunk address.
+	lea	-20(a0),a0		; Reserve 20 bytes for a BMHD chunk.
+	move.l	a0,BufBMHD(a5)		; Save the BMHD chunk address.
+	lea	-108(a0),a0		; Reserve 108 bytes for the negative directory filter.
+	move.l	a0,DirFNeg(a5)		; Filtre negatif directory \ Save the filter address.
+	lea	-108(a0),a0		; Reserve 108 bytes for the second disk-name buffer.
+	move.l	a0,Name2(a5)		; Buffers nom disque \ Save the second name-buffer address.
+	lea	-256(a0),a0		; Reserve 256 bytes for the main disk-name buffer.
+	move.l	a0,Name1(a5)		; Save the main name-buffer address.
+	lea	-TBuffer(a0),a0		; Reserve the general-purpose buffer.
+	move.l	a0,Buffer(a5)		; Save the general-purpose buffer address.
+	move.l	a0,BasA3(a5)		; Buffer parametres \ Point BasA3 at the same buffer address.
+	move.l	#256,d0		; Request a 256-byte current-path buffer.
+	lea	PathAct(a5),a0		; Buffer du pathact \ Address the PathAct pointer slot.
+	move.l	#Public|Clear,d1	; Request public, cleared memory.
+	bsr	A0_Reserve		; Allocate the current-path buffer and store its pointer.
+	beq	Abort_Mem		; Abort startup if the allocation fails.
+; Start system function of the amos.library
+	move.l	#"V2.0",d0		; Magic \ Pass the startup-handshake signature.
+	move.w	#$0200,d1		; Version \ Request AMOSPro version 2.0.
+	jsr	12(a3)			; Call the AMOS library's system-start entry.
+	cmp.l	#"W2.0",d0		; Bonne version? \ Did the library return the expected signature?
+	bne	Abort_Lib		; Reject startup if the library version check fails.
+
+; 5 : MOUSE.ABK \ 5: Load the mouse resource bank.
+	lea	H_Load+4*8(a4),a6	; Address the fifth hunk-list entry (mouse bank).
+	move.l	#Public|Chip,d1		; Request public Chip RAM for the mouse data.
+	bsr	DecHunk			; Decode or decompress the mouse bank.
+	bmi	Abort_Mem		; Abort startup if loading failed.
+	tst.l	(a1)			; Is the mouse bank present?
+	bne.s	.Mouse			; Yes: keep its decoded address.
+	bsr	EffLastLoad		; No bank: free the hunk and clear its tracking entry.
+	bra.s	.FMouse			; Skip storing a mouse-bank address.
+.Mouse	move.l	a1,PI_AdMouse(a5)	; Save the bank address for later AMOS initialization.
+.FMouse	bra.s	.Fin45			; Skip RUN-only cleanup and continue with the environment hunk.
+
+; 4-5: RUN, on ne charge rien \ In RUN mode, skip sections 4-5.
+.Runne	bsr	EffHunk			; Saute AMOS.library \ Skip and free the AMOS library hunk.
+	bsr	EffHunk			; Saute mouse.abk \ Skip and free the mouse ABK hunk.
+; Normal and RUN paths rejoin here before section 6.
+.Fin45
+
+; 6 : Recopie l'environement systeme \ 6: Copy the system environment.
+; The hunk stores a length-prefixed PI_ block followed by a length-prefixed message block.
+	lea	H_Load+5*8(a4),a6	; Address hunk-list entry 6 (environment).
+	bsr	DecHunk			; Decode or decompress the environment hunk into A1.
+	bmi	Abort_Mem		; Abort startup if loading failed.
+	move.l	(a1)+,d0		; Taille des PI_ \ Read the PI_ startup-data length.
+	subq.l	#1,d0			; Set the DBRA counter for the byte-copy loop.
+	lea	PI_Start(a5),a0		; Address the destination for PI_ data.
+.Cop1	move.b	(a1)+,(a0)+		; Copy one byte from the hunk to PI_Start.
+	dbra	d0,.Cop1		; Continue until the declared PI_ block is copied.
+	move.l	(a1)+,d0		; Read the following system-message block length.
+	lea	Sys_Messages(a5),a0	; Address the slot for the allocated message pointer.
+	move.l	#Public,d1		; Request public memory for the message data.
+	bsr	A0_Reserve		; Allocate the message block and store its pointer.
+; This caller does not test A0_Reserve's failure condition before copying.
+	subq.l	#1,d0			; Set the DBRA counter for the message-copy loop.
+.Cop2	move.b	(a1)+,(a0)+		; Copy one byte from the hunk to the allocated block.
+	dbra	d0,.Cop2		; Continue until the declared message block is copied.
+	bsr	EffLastLoad		; Free the decoded environment hunk after copying its contents.
+	bra.s	.PaPRun			; Skip PRUN cleanup and join before section 7.
+
+; 4-5-6: PRUN, on saute tout! \ PRUN skips sections 4-6.
+.PRunne	bsr	EffHunk			; Discard and free the AMOS library hunk.
+	bsr	EffHunk			; Discard and free the mouse ABK hunk.
+	bsr	EffHunk			; Discard and free the environment hunk.
+	move.b	#1,H_PRun(a4)		; Met le flag PRUN \ Mark this header as PRUN.
+; Normal and PRUN paths rejoin here before section 7.
+.PaPRun
+
+; 7 : Banque de dialogues par defaut \ 7: Load the default dialog bank.
+	lea	H_Load+6*8(a4),a6	; Address hunk-list entry 7 (default dialog bank).
+	bsr	DecHunk			; Decode or decompress the bank hunk into A1.
+	bmi	Abort_Mem		; Abort startup if loading failed.
+; Une banque? \ Was a default bank supplied?
+	cmp.l	#-1,(a1)		; The -1 marker means there is no bank.
+	bne.s	.Bk			; Otherwise, process the bank data.
+	bsr	EffLastLoad		; No bank: free this hunk and clear its tracking entry.
+	bra.s	.Nobk			; Continue startup without a default resource bank.
+; Fabrique et branche la banque \ Prepare and link the default dialog bank.
+.Bk	lea	Sys_Banks(a5),a0	; Address the bank-list header.
+	move.l	a0,Cur_Banks(a5)	; Set the current bank list for Get_Bank.
+	IFNE	Debug
+	moveq	#0,d0			; Si debug, empeche la copie \ In Debug builds, force the no-copy path.
+	ENDC
+	bsr	Get_Bank			; Prepare and link the bank; A0 returns its address.
+	move.l	a0,Sys_Resource(a5)	; Save the default resource-bank address for cleanup.
+.Nobk
+
+; 8 : les messages d'erreur \ 8: error messages.
+	lea	H_Load+7*8(a4),a6	; Address hunk-list entry 8 (error messages).
+	bsr	DecHunk			; Decode or decompress the error-message hunk into A1.
+	bmi	Abort_Mem		; Abort startup if loading failed.
+; Des messages? \ Are error messages present?
+	move.l	(a1)+,d0		; Read the error-message block length in bytes.
+	beq.s	.Noerr			; No messages: skip allocation and copying.
+	lea	Ed_RunMessages(a5),a0	; Address the slot for the allocated-message pointer.
+	move.l	#Public,d1		; Request public memory for the message block.
+	bsr	A0_Reserve		; Allocate the message block and store its pointer.
+; This caller does not test A0_Reserve's failure condition before copying.
+	subq.w	#1,d0			; Set the DBRA word counter to length minus one.
+.Cope	move.b	(a1)+,(a0)+		; Copy one message byte to the allocated block.
+	dbra	d0,.Cope		; Continue until the declared block is copied.
+.Noerr	bsr	EffLastLoad		; Free the decoded hunk after copying or when no messages are present.
+
+;	Short-Mem run, ou first run? \ Short-memory RUN or first program launch?
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	btst	#FHead_Short,Head_Flags(a4)	; Is the short-memory flag set?
+	bne.s	.Short			; Yes: restore the saved startup data.
+	btst	#FHead_Run,Head_Flags(a4)	; Is this a subsequent RUN launch?
+	bne	.RunMes			; Yes: skip first-run command-line setup.
+
+; First run: saisie de la ligne de commande \ First run: collect the command line.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	movem.l	(sp)+,a0/d0		; Restore the CLI text pointer and byte length.
+	move.l	Buffer(a5),a1		; Address the general-purpose buffer.
+	lea	TBuffer-256-6(a1),a1	; Point to the command-line record area near its end.
+	move.l	#"CmdL",(a1)+		; Write the command-line record signature.
+	move.l	a1,a2			; Save the address of the record's length word.
+	clr.w	(a1)+			; Initialize the 16-bit text length.
+; Prend le message du CLI \ Check for a Workbench message before selecting the input path.
+	move.l	H_Message(a4),d1	; Get the Workbench startup-message pointer, if present.
+	bne.s	.PaCli			; A message means use the Workbench argument path.
+	moveq	#0,d2			; Count the CLI characters copied to the record.
+	subq.w	#1,d0			; Set the DBRA counter from the CLI byte length.
+	bmi.s	.FinMes			; No CLI characters: finalize an empty record.
+.Cl1	move.b	(a0)+,d1		; Read the next CLI character.
+	cmp.b	#32,d1			; Is it below ASCII space?
+	bcs.s	.Cl2			; Yes: skip this control character.
+	bne.s	.Cl0			; Not a space: copy the character.
+	tst.b	d2			; Has any character been copied yet?
+	beq.s	.Cl2			; No: skip this leading space.
+.Cl0	move.b	d1,(a1)+		; Append the accepted character.
+	addq.w	#1,d2			; Increase the copied-character count.
+.Cl2	dbra	d0,.Cl1		; Continue through the supplied CLI text.
+	bra.s	.FinMes			; Store the final text length.
+.PaCli
+; Prend le message du WB \ Read the Workbench startup message and its arguments.
+	move.l	d1,a0			; Address the WBStartup message.
+	cmp.l	#2,$1c(a0)		; Does it contain exactly two arguments?
+	bne.s	.FinMes			; No: leave the command-line record empty.
+	move.l	$24(a0),d0		; Get sm_ArgList.
+	beq.s	.FinMes			; No argument list: leave the record empty.
+	move.l	d0,a0			; Address the WBArg array.
+	move.l	12(a0),d0		; Get wa_Name from the second WBArg.
+	beq.s	.FinMes			; No second-argument name: leave the record empty.
+	move.l	d0,a0			; Address the NUL-terminated argument name.
+.WbL1	move.b	(a0)+,(a1)+		; Copy one name byte, including its terminator.
+	bne.s	.WbL1			; Continue until the NUL byte is copied.
+	subq.l	#1,a1			; Exclude the copied NUL from the recorded length.
+	bra.s	.FinMes			; Store the final text length.
+
+; Short-mem: repoke les donn�es sauvees dans la pile
+; Short-memory mode: restore the path and command line saved on the stack.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+.Short	clr.b	H_Short(a4)		; Consume the short-memory flag.
+; Le pathact \ Restore the saved current path.
+	lea	Short_Path(sp),a0	; Address the NUL-terminated path saved on the stack.
+	move.l	PathAct(a5),a1		; Address the current-path buffer.
+.Cp1	move.b	(a0)+,(a1)+		; Copy one path byte.
+	bne.s	.Cp1			; Continue through the NUL terminator.
+; La ligne de commande \ Restore the saved command line.
+	lea	Short_Command(sp),a0	; Address its saved length and text.
+	move.l	Buffer(a5),a1		; Address the general-purpose buffer.
+	lea	TBuffer-256-6(a1),a1	; Point to the command-line record area.
+	move.l	#"CmdL",(a1)+		; Write the command-line record signature.
+	move.l	a1,a2			; Save the address of the record's length word.
+	move.w	(a0)+,d0		; Read the saved text length.
+	move.w	d0,(a1)+		; Store the length in the command-line record.
+	beq.s	.FinMes			; Empty text: skip copying (and the stack restore below).
+	subq.w	#1,d0			; Set the DBRA counter to length minus one.
+.Cp2	move.b	(a0)+,(a1)+		; Copy one command-line byte.
+	dbra	d0,.Cp2		; Continue until the saved text is copied.
+	lea	Short_Save(sp),sp	; Restore la pile \ Release the RUN-SHORT stack area.
+; Termine le message
+.FinMes	sub.l	a2,a1
+	subq.l	#2,a1
+	move.w	a1,(a2)
+.RunMes
+
+; Vide les caches du 68030 / 68040 \ Clear the 68030/68040 CPU caches.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	bsr	Sys_ClearCache		; Flush caches after loading/relocating code, before startup continues.
+
+; Init amos.library / Initialize the AMOS system.
+; ~~~~~~~~~~~~~~~~~
+	btst	#FHead_Run,Head_Flags(a4)	; Test whether this is a RUN-mode startup.
+	bne.s	.NoAMOS			; Skip AMOS system initialization when the RUN flag is set.
+	move.l	$4.w,a6			; Load ExecBase to open graphics.library.
+	moveq	#0,d0			; Accept any graphics.library version.
+	lea	GfxName(pc),a1		; Point to the NUL-terminated graphics.library name.
+; _LVOOpenLibrary() (offset -552)
+;   Library name: exec.library
+;   Short description: Open a library and return its base pointer.
+;   C declaration: struct Library *OpenLibrary(STRPTR name, ULONG version);
+;   Assembler register usage: library = OpenLibrary(name, version)
+;                              D0              A1    D0
+;   Input clarifications: A1 points to GfxName (graphics.library); D0=0 accepts any version.
+;   Struct details of interest: NA
+;   Results: Library base in D0, or NULL if the open fails.
+;   Further details: https://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_2._guide/node0367.html
+	jsr	_LVOOpenLibrary(a6)	; Open graphics.library through Exec.
+	move.l	d0,T_GfxBase(a5)	; Save its base for use by AMOS.
+	beq	Abort_Mem		; Abort startup if graphics.library could not be opened.
+	move.l	H_IntBase(a4),T_IntBase(a5)	; Pass the already-open intuition.library base to AMOS.
+	moveq	#3,d0			; Select the configured font-name message.
+	bsr	Sys_GetMessage		; Return the font name in A0 (empty when not configured).
+	move.l	a0,a3			; Pass the font name in A3.
+	lea	PI_DefEPa(a5),a2	; Pass the default palette in A2.
+	move.l	PI_AdMouse(a5),a1	; Pass the mouse bank address in A1, or zero.
+	lea	PI_ParaTrap(a5),a0	; Pass the AMOS startup-parameter block in A0.
+	move.l	PI_DefAmigA(a5),d1	; Pass the default Amiga-A key setting in D1.
+	moveq	#0,d0			; Request startup without displaying the screens.
+	move.l	H_WAddress(a4),a6	; Load the AMOS library startup entry point.
+	jsr	(a6)			; Cold-start the default AMOS system with these settings.
+	tst.l	d0			; Test the cold-start result (zero means success).
+	bne	Abort_Mem		; Abort startup if the AMOS system could not start.
+	move.b	#-1,H_WStarted(a4)	; Mark AMOS as started so cleanup can stop it.
+.NoAMOS
+
+; 	HUNKS 9 ... : les BANQUES \ Hunks 9 onward contain the program's banks.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	lea	Cmp_CurBanks(a5),a0	; Banques courantes \ Address the current-bank list head.
+	move.l	a0,Cur_Banks(a5)	; Make this list available to Get_Bank.
+	lea	Cmp_CurDialogs(a5),a0	; Dialogues courants \ Address the current-dialog list head.
+	move.l	a0,Cur_Dialogs(a5)	; Save the current-dialog list pointer.
+	move.w	Prg_Flags(a4),d2	; Partie haute des flags \ Preserve the program-flag word in D2.
+	lea	H_Load+8*8(a4),a6	; Address hunk-list entry 9 (each entry is 8 bytes).
+.Loop	bsr	DecHunk			; Decode the next bank hunk; A1 receives its data.
+	bmi.s	.Mem			; A negative result means decoding/loading failed.
+	beq.s	.LoopX			; No more bank hunks: leave the loop.
+	IFNE	Debug
+	moveq	#1,d0			; Si Debug, force la copie \ In Debug builds, force a copy.
+	ENDC
+	bsr	Get_Bank			; Register the bank; special bank types are copied as needed.
+	beq.s	.Loop			; Success: decode the next bank hunk.
+.Mem	bset	#15,d2			; Flag ABORT pour le programme! \ Mark the program's abort flag.
+.LoopX
+
+;	Fin de RUN \ End of RUN: prepare the runtime state and enter the program.
+; ~~~~~~~~~~~~~~~~
+	move.l	H_DosBase(a4),DosBase(a5)	; Save the DOS library base for runtime calls.
+	move.l	sp,BasSp(a5)		; Niveau FIN \ Save the current stack level for program exit.
+	subq.l	#4,BasSp(a5)		; Account for the return address pushed by the following JSR.
+	move.l	H_Program(a4),a0	; Debut du programme \ Load the compiled program's entry address.
+	move.l	BasA3(a5),a3		; Buffer parametres \ Pass the parameter-buffer base in A3.
+	move.l	H_Libraries(a4),a4	; Base jsr(a4) \ Set A4 to the base used for library calls.
+	jsr	(a0)			; Execute the compiled program; it returns here when finished.
+	bra	Abort			; Fin normale \ Enter the common shutdown path after normal completion.
+	bra	Run_Normal		; Run Normal \ Unreachable after the unconditional BRA to Abort.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 	RUN SHORT MEMORY \ Preserve launch data, release AMOS memory, and reload.
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+Run_Short
+	move.l	Header_DZ(pc),a4	; Recover the header data-zone address before freeing it.
+	lea	-Short_Save(sp),sp	; Reserve stack space for the saved name, path, and command.
+; Sauve le nom du programme \ Save the current program name.
+	move.l	Name1(a5),a0		; Address the current program-name string.
+	lea	Short_Name(sp),a1	; Address its stack-resident save slot.
+.Copy	move.b	(a0)+,(a1)+		; Copy one name byte, including the NUL terminator.
+	bne.s	.Copy			; Continue until the terminator has been copied.
+; Sauve le pathname courant \ Save the current path.
+	move.l	PathAct(a5),a0		; Address the current-path string.
+	lea	Short_Path(sp),a1	; Address its stack-resident save slot.
+.Cop2	move.b	(a0)+,(a1)+		; Copy one path byte, including the NUL terminator.
+	bne.s	.Cop2			; Continue until the terminator has been copied.
+; Sauve la ligne de commande \ Save the current command line.
+	move.l	Buffer(a5),a0		; Address the general-purpose buffer.
+	lea	TBuffer-256-6(a0),a0	; Point to the command-line record in that buffer.
+	lea	Short_Command(sp),a1	; Address the stack-resident command save area.
+	clr.b	(a1)			; Clear its first byte; the other length byte is not cleared on the no-record path.
+	cmp.l	#"CmdL",(a0)+		; Check for the command-line record signature and advance past it.
+	bne.s	.Cop4			; No record: keep the saved command empty and continue cleanup.
+	move.w	(a0)+,d0		; Read the command-text length.
+	move.w	d0,(a1)+		; Save the length word ahead of the command text.
+	beq.s	.Cop4			; Zero length: no text bytes need copying.
+	subq.w	#1,d0			; Set the DBRA counter to length minus one.
+.Cop3	move.b	(a0)+,(a1)+		; Copy one command-line byte.
+	dbra	d0,.Cop3		; Continue until all declared text bytes are saved.
+.Cop4
+; Effacement de toute la m�moire \ Release AMOS state before reloading.
+	bsr	Abort_All		; Tout AMOS! \ Stop AMOS and release its runtime resources.
+	move.l	H_Message(a4),d4	; Preserve the Workbench startup-message pointer.
+	move.l	H_DosBase(a4),d5	; Preserve the dos.library base.
+	move.l	H_IntBase(a4),d6	; Preserve the intuition.library base.
+	lea	Header_DZ(pc),a0	; Address the header data-zone allocation slot.
+	bsr	A0_Free			; Free the header data zone.
+; Fait un flush! \ Try to pressure the memory allocator before reloading.
+	moveq	#4,d2			; 4 fois!!! \ DBRA makes five allocation attempts from an initial count of 4.
+.Flush	move.l	#80000000,d0		; Request 80,000,000 bytes for the memory-flush attempt.
+	move.l	#Public,d1		; 80 megas en public! \ Request public memory.
+	bsr	H_Ram			; Call the AllocMem wrapper; this block ignores and does not free the result.
+	dbra	d2,.Flush		; Repeat until all five attempts have run.
+; Charge tout le programme \ Reload the saved program.
+	lea	Short_Name(sp),a0	; Pass the saved program name to Load_Run.
+	bsr	Load_Run		; Load its segment and return success status in D0.
+	beq	Abort_Mem		; Abort startup if the program could not be loaded.
+	bset	#FHead_Short,d2		; Flags RUN-SHORT \ Mark the new launch for short-memory restoration.
+	bra	ReRun_Short		; Re-enter startup with the reloaded program and saved launch state.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 	RUN NORMAL \ Release the previous run state, then load the next program.
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+Run_Normal
+	move.l	Header_DZ(pc),a4	; Recover the header data-zone address.
+; Enleve le programme precedent \ Release the previous program's run state.
+	lea	H_Load+16(a4),a6	; Position the hunk cursor after the program and library entries.
+	bsr	EffLastLoad		; Les librairies \ Release the most recently loaded library hunk.
+	bsr	EffLastLoad		; Le programmme \ Release the program hunk.
+	bsr	Abort_Run		; Les banques + buffers \ Release RUN-specific resources and buffers.
+	lea	Sys_Messages(a5),a0	; Address the allocated system-message table.
+	bsr	A0_Free			; Free the system-message table.
+; Charge le suivant \ Load the next program.
+	move.l	Name1(a5),a0		; Pass the selected program name/path to Load_Run.
+	move.l	DosBase(a5),d5		; Pass the dos.library base expected by Load_Run.
+	bsr	Load_Run		; Load the program; D2 receives its flags and D0 indicates success.
+	beq	Abort_Mem		; Abort startup if loading failed.
+	bset	#FHead_Run,d2		; Mark the header for RUN-mode startup.
+	bset	#FPrg_DefRunAcc+16,d2	; DEFRUNACC pour le programme \ Set the program's DEFRUNACC flag.
+	bra	ReRun_Normal		; Restart common initialization for the newly loaded program.
+
+; Charge tout le programme suivant, le branche sur le precedent \ Load and link the next program.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Load_Run
+	move.l	a0,d1			; Pass the NUL-terminated program name to LoadSeg.
+	move.l	d5,a6			; Load the dos.library base.
+; _LVOLoadSeg() (offset -150)
+;   Library name: dos.library
+;   Short description: Load an executable and return its segment list.
+;   C declaration: BPTR LoadSeg(CONST_STRPTR name);
+;   Assembler register usage: segList = LoadSeg(name)
+;                              D0       D1
+;   Input clarifications: A6 is the dos.library base; D1 points to the program name from A0.
+;   Struct details of interest: NA
+;   Results: Segment-list BPTR in D0; 0 if the file cannot be loaded.
+	jsr	-150(a6)		; Load the program and return its segment-list BPTR.
+	tst.l	d0			; Check whether LoadSeg returned a segment list.
+	beq.s	.Err			; Zero means the program could not be loaded.
+; Enleve le premier hunk (header), en recuperant les flags \ Remove the temporary header hunk and recover startup values.
+	lsl.l	#2,d0			; Convert the segment-list BPTR in D0 to a byte address.
+	move.l	d0,a2			; Address the first loaded segment.
+	move.l	a2,a1			; Prepare A1 to locate the segment allocation prefix.
+	move.l	-(a1),d0		; Read the allocation size stored immediately before the segment.
+	move.l	Header_DebPrg(pc),a0	; Address the current program header and its segment-list link.
+	move.l	(a2)+,-4(a0)		; Branche apres celui-ci \ Link the remaining loaded segments after this header.
+	move.l	2(a2),d2		; Flags programme + Flags hader \ Read the embedded program/header flags.
+	move.l	2+6(a2),d3		; Prend les flags \ Restore the embedded library-offset value in D3.
+	bsr	H_Free			; Free the temporary header segment using its address in A1 and size in D0.
+	moveq	#-1,d0			; VRAI \ Return -1 to indicate success.
+.Err	rts				; Return D0 (zero on the LoadSeg failure path).
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 	SORTIE DU PROGRAMME \ Program shutdown and startup-error paths.
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+;	Messages d'erreur! \ Set an exit code and route to the appropriate cleanup path.
+; ~~~~~~~~~~~~~~~~~~~~~~~~
+Abort_Panic
+	moveq	#20,d0			; Rien n'est ouvert! \ Set the "nothing open" exit code.
+	bra	Abort_Finish		; Skip message selection and go to final cleanup.
+Abort_Mem
+	moveq	#-2,d0			; Out of mem \ Set the out-of-memory error code.
+	bra.s	Abort			; Enter the shared error-message and cleanup path.
+Abort_Lib
+	moveq	#-3,d0			; Cannot open amos.library \ Set the missing-library error code, then fall through to Abort.
+
+;	Trouve / Copie le message d'erreur \ Select and copy the startup error message.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Abort	move.l	d0,-(sp)		; Message d'erreur reel \ Preserve the original status/error value.
+	sub.l	a2,a2			; Start with no copied message buffer.
+	move.l	d0,d2			; Keep the incoming status for the following checks.
+	beq.s	.Push			; No error code: skip error-message selection.
+	moveq	#20,d2			; Message d'erreur CLI= 20 \ Use the generic CLI startup-error code.
+	cmp.w	#-2,d0			; Out of memory \ Check for the out-of-memory code.
+	beq.s	.Mem			; Select its standard message.
+	cmp.w	#-3,d0			; Cannot open amos.library \ Check for the missing-library code.
+	bne.s	.Mess			; Other errors may already have supplied a message in A0.
+.Lib	lea	NoAMOSlib(pc),a0	; Address the standard AMOS-library error message.
+	bra.s	.Mess			; Continue with the common message checks and copy.
+.Mem	lea	OOfMem(pc),a0		; Address the standard out-of-memory message.
+.Mess	move.l	a0,d1			; Un message? \ Test whether a message pointer was supplied.
+	beq.s	.Push			; No message pointer: skip the copy.
+	tst.b	(a0)			; Vraiment un message? \ Check whether the string is non-empty.
+	beq.s	.Push			; Empty string: skip the copy.
+	lea	-256(sp),sp		; Copie dans la pile \ Reserve a 256-byte stack buffer for the message.
+	move.l	sp,a2			; Keep the copied-message address for later printing.
+	move.l	sp,a1			; Set the destination pointer to the start of the buffer.
+.Copy	move.b	(a0)+,(a1)+		; Copy one message byte, including its NUL terminator.
+	bne.s	.Copy			; Continue until the terminator is copied.
+.Push	movem.l	a2/d2,-(sp)		; Save the message pointer and CLI status for cleanup/output.
+
+; Quelquechose d'ouvert? \ Is the header/runtime data area still allocated?
+	move.l	Header_DZ(pc),d0	; Adresse de la datazone \ Get the header data-zone pointer.
+	beq.s	.PMess			; Rien de demarre! \ Skip runtime cleanup if startup never allocated it.
+	move.l	d0,a4			; Address the header fields.
+; Un PRUN? \ Is this a PRUN launch?
+	tst.b	H_PRun(a4)		; Test the PRUN flag in the header.
+	bne.s	Abort_PRun		; Use the PRUN-specific cleanup path when set.
+	bsr	Abort_All		; Va tout fermer \ Stop AMOS and release its runtime resources.
+; Efface la zone de donnees du header \ Free the header data area.
+	move.l	H_Message(a4),d4	; Prend les donnees essentielles! \ Preserve the Workbench message pointer.
+	move.l	H_DosBase(a4),d5	; Preserve the dos.library base for reporting and final cleanup.
+	move.l	H_IntBase(a4),d6	; Preserve the intuition.library base for reporting and final cleanup.
+	lea	Header_DZ(pc),a0	; Address the slot holding the header data-zone pointer.
+	bsr	A0_Free			; Free the header allocation.
+; Imprime l'eventuel message d'erreur \ Print the optional error message.
+.PMess	move.l	4(sp),a0		; Restore the copied-message pointer saved by Abort.
+	bsr	Print_Message		; Display it using the preserved CLI/Workbench context.
+	move.l	(sp),d0			; Restore the saved CLI status for Abort_Finish.
+
+; Ferme toutes les librairies restantes \ Close libraries, reply to Workbench, and return.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Abort_Finish
+	move.l	d0,d2			; Preserve the exit status across library and message calls.
+	move.l	$4.w,a6			; Load ExecBase for library management.
+	tst.l	d5			; Ferme dos.library \ Is dos.library open?
+	beq.s	.Skip1			; No: skip closing it.
+	move.l	d5,a1			; Pass the dos.library base to CloseLibrary.
+; _LVOCloseLibrary() (offset -414)
+;   Library name: exec.library
+;   Short description: Release an opened library.
+;   C declaration: void CloseLibrary(struct Library *library);
+;   Assembler register usage: CloseLibrary(library)
+;                                              A1
+;   Input clarifications: A1 is the dos.library base saved in D5.
+;   Results: none
+	jsr	_LVOCloseLibrary(a6)	; Close dos.library.
+.Skip1	tst.l	d6			; Is intuition.library open?
+	beq.s	.Skip2			; No: skip reopening Workbench and closing it.
+	move.l	d6,a6			; Rouvre le workbench \ Use intuition.library.
+; _LVOOpenWorkBench() (offset -210)
+;   Library name: intuition.library
+;   Short description: Open the Workbench screen.
+;   C declaration: struct Screen *OpenWorkBench(void);
+;   Assembler register usage: workbenchScreen = OpenWorkBench()
+;                             D0
+;   Input clarifications: A6 is the intuition.library base; no input registers.
+;   Results: Non-NULL Workbench screen pointer on success, NULL on failure; ignored here.
+;   Further details: https://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_3._guide/node03D7.html
+	jsr	-210(a6)		; Reopen the Workbench screen before closing intuition.library.
+	move.l	$4.w,a6			; Reload ExecBase to close intuition.library.
+	move.l	d6,a1			; Pass the intuition.library base to CloseLibrary.
+; _LVOCloseLibrary() (offset -414)
+;   Library name: exec.library
+;   Short description: Release an opened library.
+;   C declaration: void CloseLibrary(struct Library *library);
+;   Assembler register usage: CloseLibrary(library)
+;                                              A1
+;   Input clarifications: A1 is the intuition.library base saved in D6.
+;   Results: none
+	jsr	_LVOCloseLibrary(a6)	; Close intuition.library.
+.Skip2	tst.l	d4			; Is there a Workbench startup message to reply to?
+	beq.s	.PaMe			; No: skip message reply.
+	move.l	$4.w,a6			; Load ExecBase for the final message reply.
+; _LVOForbid() (offset -132)
+;   Library name: exec.library
+;   Short description: Forbid task rescheduling.
+;   C declaration: void Forbid(void);
+;   Assembler register usage: Forbid()
+;   Input clarifications: none.
+;   Results: none
+	jsr	_LVOForbid(a6)		; Prevent rescheduling before replying and exiting.
+	move.l	d4,a1			; Pass the saved Workbench startup message.
+; _LVOReplyMsg() (offset -378)
+;   Library name: exec.library
+;   Short description: Reply to a message.
+;   C declaration: void ReplyMsg(struct Message *message);
+;   Assembler register usage: ReplyMsg(message)
+;                                         A1
+;   Input clarifications: A1 is the Workbench startup message saved in D4.
+;   Results: none
+	jsr	-378(a6)		; Reply to Workbench.
+.PaMe	move.l	d2,d0			; Restore the saved exit status.
+; On sort! \ Restore the caller's stack and return to the operating system.
+	move.l	Header_Pile(pc),sp	; Restore the stack pointer saved on header entry.
+	rts				; Return to the startup caller.
+
+; Sort d'un PRUN \ PRUN-specific shutdown and error return.
+; ~~~~~~~~~~~~~~
+Abort_PRun
+	bsr	Abort_Run		; Les banques + buffers \ Release RUN resource banks and message buffers.
+	moveq	#H_NLoad,d2		; Toutes les donnees chargees \ Set the count of hunk-list entries to free.
+	lea	H_Load(a4),a2		; Address the first entry in the loaded-hunk table.
+	bsr	Free_Memories		; Release each tracked hunk allocation.
+	moveq	#0,d4			; Pas de message \ Suppress the Workbench-message reply on this path.
+	move.l	H_DosBase(a4),d5	; Preserve the dos.library base for final cleanup.
+	move.l	H_IntBase(a4),d6	; Preserve the intuition.library base for final cleanup.
+	lea	Header_DZ(pc),a0	; La zone de donnee header \ Address the header data-zone pointer slot.
+	bsr	A0_Free			; Free the header data zone.
+	move.l	8(sp),d0		; Reprend le message d'erreur \ Restore the original error code saved by Abort.
+	bra.s	Abort_Finish		; On sort! \ Continue through common library closure and return.
+
+; Ferme toute la datazone AMOS \ Stop AMOS and release its allocated runtime state.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Abort_All
+; Arrete amos.library si demarree \ Stop the AMOS system if it was started.
+	tst.b	H_WStarted(a4)		; Check whether the AMOS system was started.
+	beq.s	.Pas			; No: skip its stop entry.
+	move.l	H_WAddress(a4),a0	; Load the AMOS library entry address.
+	jsr	4(a0)			; Call the library's system-stop entry.
+.Pas
+; Enleve tout (a5) si defini \ Release AMOS runtime allocations when its data area exists.
+	move.l	H_DataA5(a4),d0	; Check whether the runtime data area was allocated.
+	beq.s	.NoDZ			; None: skip freeing its buffers.
+	move.l	d0,a5			; Set A5 to the AMOS runtime data area.
+	bsr	Abort_Run		; Tout run \ Release RUN-specific resource banks and buffers.
+	lea	Sys_Messages(a5),a0	; Address the allocated system-message table slot.
+	bsr	A0_Free			; Free the system-message table.
+	lea	PathAct(a5),a0		; Address the current-path buffer slot.
+	bsr	A0_Free			; Free the current-path buffer.
+	lea	H_DataZone(a4),a0	; + datazone \ Address the main runtime allocation slot.
+	bsr	A0_Free			; Free the allocation; A5 still points inside this released block.
+.NoDZ
+
+; Enleve toutes les donnees chargee \ Free all tracked hunk allocations.
+	moveq	#H_NLoad,d2		; Enleve tout! \ Set the number of hunk-table entries to inspect.
+	lea	H_Load(a4),a2		; Address the first loaded-hunk entry.
+	bsr	Free_Memories		; Free each entry that contains an allocation.
+
+; Enleve amos.library si chargee \ Unload the AMOS library if it was loaded.
+	move.l	H_WAddress(a4),d0	; Check whether an AMOS library entry address exists.
+	beq.s	.noLib			; No library: skip its shutdown and unload calls.
+	move.l	d0,a0			; Use the AMOS library entry address.
+	jsr	16(a0)			; End access to the library's system functions.
+	move.l	H_DosBase(a4),a6	; Load the dos.library base for UnLoadSeg.
+	move.l	H_WSegment(a4),d1	; Pass the saved segment-list BPTR.
+	beq.s	.noLib			; No segment list: skip the unload call.
+; _LVOUnLoadSeg() (offset -156)
+;   Library name: dos.library
+;   Short description: Unload a segment list.
+;   C declaration: void UnLoadSeg(BPTR segList);
+;   Assembler register usage: UnLoadSeg(segList)
+;                                         D1
+;   Input clarifications: D1 is the segment-list BPTR saved in H_WSegment.
+;   Struct details of interest: NA
+;   Results: none
+	jsr	_LVOUnLoadSeg(a6)	; Unload the AMOS library segment list.
+.noLib
+; Enleve la graphics.library \ Close graphics.library if it was opened.
+	move.l	$4.w,a6			; Load ExecBase for CloseLibrary.
+; If H_DataA5 was set, its allocation was freed above but A5 was not reset; this read may be stale.
+	move.l	T_GfxBase(a5),d0	; Read the saved graphics.library base.
+	beq.s	.NoGFX			; No saved base: skip closing the library.
+	move.l	d0,a1			; Pass the graphics.library base to CloseLibrary.
+; _LVOCloseLibrary() (offset -414)
+;   Library name: exec.library
+;   Short description: Release an opened library.
+;   C declaration: void CloseLibrary(struct Library *library);
+;   Assembler register usage: CloseLibrary(library)
+;                                              A1
+;   Input clarifications: A1 is the graphics.library base saved in T_GfxBase.
+;   Results: none
+	jsr	_LVOCloseLibrary(a6)	; Close graphics.library.
+.NoGFX
+	rts				; Return after releasing AMOS startup resources.
+
+; Libere les buffers recharges par RUN \ Free buffers and resources created by RUN.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Abort_Run
+	lea	Ed_RunMessages(a5),a0	; Address the slot holding the RUN error-message allocation.
+	bsr	A0_Free			; Free that message buffer if it exists.
+	move.l	Sys_Resource(a5),d0	; Check for the RUN resource-bank payload.
+	beq.s	.NoRes			; No resource bank: return after freeing the message buffer.
+	move.l	d0,a1			; Use the saved payload address to locate its bank header.
+	lea	-8*3(a1),a1		; Step back 24 bytes from the Get_Bank payload address to the bank-list header.
+	move.l	4(a1),d0		; Read the bank data size, excluding the 8-byte list header.
+	addq.l	#8,d0			; Include the list header in the allocation size.
+	bsr	H_Free			; Free the complete resource-bank allocation using A1 and D0.
+	clr.l	Sys_Resource(a5)	; Clear the saved resource-bank pointer.
+.NoRes	rts				; Return after releasing the RUN-specific allocations.
+
+; 	Imprime le message d'erreur dans l'entree courante \ Print an error message to CLI or Workbench.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+;	A0=	Message
+;	D4=	WB Message
+;	D5=	DosBase
+;	D6=	IntBase
+; Register inputs: A0=message string; D4=Workbench startup message or zero; D5=dos.library base; D6=intuition.library base.
+Print_Message
+	move.l	a0,d7			; Un message? \ Preserve the message pointer.
+	beq.s	.Exit			; No message: return without output.
+	tst.l	d4			; Wb ou CLI? \ Was the program started from Workbench?
+	bne.s	.Wb			; Yes: display a requester instead of writing to CLI.
+; Sous DOS-> Message dans la fenetre courante \ Under DOS, write to the current output stream.
+	move.l	d5,a6			; Load the dos.library base.
+; _LVOOutput() (offset -60)
+;   Library name: dos.library
+;   Short description: Get the initial output stream.
+;   C declaration: BPTR Output(void);
+;   Assembler register usage: output = Output()
+;                               D0
+;   Input clarifications: none.
+;   Struct details of interest: NA
+;   Results: Output handle in D0, or zero if unavailable.
+	jsr	-60(a6)			; Get the current output handle.
+	move.l	d0,d1			; Pass the output handle to Write.
+	beq.s	.Exit			; No output handle: return without writing.
+	move.l	d7,a1			; Address the message string.
+.Copy	tst.b	(a1)+			; Scan to the NUL terminator.
+	bne.s	.Copy			; Continue until the terminator is reached.
+	move.b	#10,-1(a1)		; Replace the terminator with a newline.
+	clr.b	(a1)			; Terminate the string after the newline.
+	move.l	a1,d3			; Get the address just after the new terminator.
+	sub.l	d7,d3			; Calculate the number of bytes through the newline.
+	move.l	d7,d2			; Pass the message buffer to Write.
+; _LVOWrite() (offset -48)
+;   Library name: dos.library
+;   Short description: Write bytes to a file or stream.
+;   C declaration: LONG Write(BPTR file, void *buffer, LONG length);
+;   Assembler register usage: written = Write(file, buffer, length)
+;                               D0             D1    D2      D3
+;   Input clarifications: D1=output handle; D2=message buffer with newline; D3=byte count.
+;   Struct details of interest: NA
+;   Results: Number of bytes written, or -1 on error; not checked here.
+	jsr	_LVOWrite(a6)		; Write the message to the current output stream.
+.Exit	rts				; Return after writing or when output is unavailable.
+; Sous WB-> ouvre une tchote fenetre \ Under Workbench, show the error in a requester.
+.Wb	move.l	d6,a6			; IntBase \ Load the intuition.library base.
+	lea	H_Click(pc),a0		; Address the text for the requester button.
+	lea	H_AutoBody(pc),a1	; Address the requester body IntuiText.
+	move.l	d7,12(a1)		; Set the body text pointer to the error message.
+	lea	H_AutoClick(pc),a3	; Address the negative-button IntuiText.
+	move.l	a0,12(a3)		; Set its text pointer.
+	sub.l	a2,a2			; Provide no positive-button text.
+	sub.l	a0,a0			; Use no parent window.
+	moveq	#0,d0			; No additional positive IDCMP flags.
+	moveq	#0,d1			; No additional negative IDCMP flags.
+	move.l	#560,d2			; Requester width.
+	moveq	#50,d3			; Requester height.
+; _LVOAutoRequest() (offset -348)
+;   Library name: intuition.library
+;   Short description: Display a requester and wait for a response.
+;   C declaration: BOOL AutoRequest(struct Window *window, struct IntuiText *body,
+;       struct IntuiText *positive, struct IntuiText *negative,
+;       ULONG positiveFlags, ULONG negativeFlags, WORD width, WORD height);
+;   Assembler register usage: response = AutoRequest(window, body, positive, negative,
+;                                D0                    A0     A1     A2       A3
+;       positiveFlags, negativeFlags, width, height)
+;             D0             D1        D2      D3
+;   Input clarifications: A0=0; A1=H_AutoBody with the message; A2=0; A3=H_AutoClick.
+;                         D0=D1=0; D2=560; D3=50.
+;   Struct details of interest: The message and button text pointers are stored at IntuiText.IText (offset 12).
+;   Results: Requester response in D0; not checked here.
+	jsr	-348(a6)		; Display the requester; ignore its response.
+	rts				; Return after the requester closes.
+
+
+;	Clear CPU Caches, quel que soit le systeme
+; Clear CPU caches, regardless of the system.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Sys_ClearCache
+	movem.l	a0-a1/a6/d0-d1,-(sp)	; Preserve the registers used by this routine.
+	move.l	$4.w,a6			; Load ExecBase.
+	cmp.w	#36,$14(a6)		; Compare ExecBase.lib_Version with V36 (AmigaOS 2.0).
+	bcs.s	.Exit			; Below V36: skip the CacheClearU call.
+; CacheClearU is Exec's cache-clear routine at LVO -636; A6 holds ExecBase.
+	jsr	-$27c(a6)		; Request a universal CPU-cache clear.
+.Exit	movem.l	(sp)+,a0-a1/a6/d0-d1	; Restore the saved registers.
+	rts				; Return to the caller.
+
+;	Trouve un message de configuration \ Look up a configuration message.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Sys_GetMessage
+	move.l	Sys_Messages(a5),a0	; Load the system-message table base.
+GetMessage
+; Input: D0.W is the message index (1-based; zero also selects the first entry).
+; Output: A0 points to the text; D0.B contains its length. D1 is used as scratch.
+	clr.w	d1			; Clear the entry-length scratch register.
+	addq.l	#1,a0			; Advance to the first length-prefixed entry.
+	bra.s	.In			; Begin counting from the requested index.
+.Loop	move.b	(a0),d1			; Read this entry's text length.
+	lea	2(a0,d1.w),a0		; Skip its length byte, text, and terminating NUL.
+.In	subq.w	#1,d0			; Count down the one-based index.
+	bgt.s	.Loop			; Skip entries until the requested one is reached.
+.Out	move.b	(a0)+,d0		; Return the text length and advance A0 to the text.
+	rts				; Return the message pointer and length.
+
+;	Reservation memoire \ Memory-management wrappers
+; ~~~~~~~~~~~~~~~~~~~~~~~~~
+; H_Ram: AllocMem; D0=size, D1=requirements. Returns the block in D0, or zero on failure.
+H_Ram	movem.l	a0-a1/a6/d1,-(sp)	; Preserve A0/A1/A6 and the AllocMem requirements.
+	move.l	$4.w,a6			; Load ExecBase.
+	jsr	-198(a6)		; Call AllocMem at Exec LVO -198.
+	movem.l	(sp)+,a0-a1/a6/d1	; Restore preserved registers; keep the D0 result.
+	tst.l	d0			; Set the condition codes from the returned pointer.
+	rts				; Return, with Z set if allocation failed.
+; H_Free: FreeMem; A1=block address, D0=size in bytes.
+H_Free	movem.l	a0-a1/a6/d0-d1,-(sp)	; Preserve the registers used by the caller.
+	move.l	$4.w,a6			; Load ExecBase.
+	jsr	FreeMem(a6)		; Free the block through Exec's FreeMem (-210).
+	movem.l	(sp)+,a0-a1/a6/d0-d1	; Restore the saved registers.
+	rts				; Return; FreeMem has no result.
+; H_Copy: Copy D0 bytes from the source at A0 to the destination at A1.
+H_Copy	movem.l	d0-d1/a0-a1/a6,-(sp)	; Preserve the arguments and other caller registers.
+	move.l	$4.w,a6			; Load ExecBase.
+	jsr	 -$270(a6)		; Call CopyMem at Exec LVO -624.
+	movem.l	(sp)+,d0-d1/a0-a1/a6	; Restore the saved registers.
+	rts				; Return after the copy.
+
+; 	Reserve un espace memoire sur (a0) \ Reserve a block and store its pointer at (A0).
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+;	Input: A0=pointer slot; D0=payload size in bytes; D1=AllocMem requirements.
+;	Success: store the payload pointer in the slot and return it in A0.
+;	Failure: leave the slot unchanged; A0 still points to the slot.
+A0_Reserve
+	movem.l	a1/d0/d2,-(sp)	; Preserve the slot address and requested payload size.
+	move.l	a0,a1			; Keep the address of the caller's pointer slot.
+	move.l	d0,d2			; Save the payload size before adding its header.
+	addq.l	#4,d0			; Include one longword for the stored size.
+	bsr	H_Ram			; Allocate payload plus size prefix; Z indicates failure.
+	beq.s	.Out			; Do not modify the slot if allocation failed.
+	move.l	d0,a0			; Address the start of the allocation.
+	move.l	d2,(a0)+		; Store the payload size, then advance to the payload.
+	move.l	a0,(a1)			; Publish the pointer to the payload in the caller's slot.
+.Out	movem.l	(sp)+,a1/d0/d2		; Restore the saved registers.
+	rts				; Return.
+
+; 	Efface un espace memoire sur (a5) \ Free an allocation referenced by a pointer slot.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+;	Input: A0=address of the slot holding the A0_Reserve payload pointer.
+A0_Free
+	movem.l	a0/a1/d0,-(sp)	; Preserve the slot address and working registers.
+	move.l	(a0),d0		; Read the payload pointer from the slot.
+	beq.s	.Skip		; Nothing to free when the slot is empty.
+	clr.l	(a0)		; Clear the slot before releasing its allocation.
+	move.l	d0,a1		; Point to the payload.
+	move.l	-(a1),d0	; Step back to the size prefix and read the payload size.
+	addq.l	#4,d0		; Include the size-prefix longword in the allocation size.
+	bsr	H_Free		; Free the original block at A1 using its full size in D0.
+.Skip	movem.l	(sp)+,a0/a1/d0	; Restore the caller's registers.
+	rts			; Return.
+
+;	Reloge le programme et les librairies \ Relocate the program and libraries.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~
+;	A1=relocation table; A2=program base; A3=library base.
+; Relocation targets are patched in place. Zero bytes separate the program and
+; library sections; the second zero ends the table.
+H_Reloc	moveq	#-1,d0			; Track the two section-ending zero markers.
+	move.l	a2,a0			; Begin with relocation targets in the program.
+.Loop	moveq	#0,d1			; Clear the relocation-delta byte.
+	move.b	(a1)+,d1		; Read the next table entry.
+	beq.s	.Zero			; Zero switches to the library section or ends the table.
+	cmp.b	#1,d1			; Is this an extended forward skip?
+	bne.s	.Relo			; Otherwise apply this entry as a relocation delta.
+	lea	508(a0),a0		; Advance 508 bytes without patching a target.
+	bra.s	.Loop			; Read the next table entry.
+.Zero	move.l	a3,a0			; Start locating targets in the library section.
+	addq.l	#1,d0			; Count section markers: -1->0 for libraries, then 0->1.
+	beq.s	.Loop			; Continue after the first zero; the second ends the table.
+	rts				; All relocation sections have been processed.
+.Relo	lsl.w	#1,d1			; Convert the encoded delta from words to bytes.
+	add.l	d1,a0			; Locate the next longword to relocate.
+	move.l	(a0),d2			; Read its base-relative value and library marker bit.
+	bmi.s	.Lib			; A set high bit marks a library-relative value.
+	add.l	a2,d2			; Make a program-relative value absolute.
+	move.l	d2,(a0)			; Store the relocated longword.
+	bra.s	.Loop			; Continue through the table.
+.Lib	bclr	#31,d2			; Remove the library marker from the offset.
+	add.l	a3,d2			; Make the library-relative value absolute.
+	move.l	d2,(a0)			; Store the relocated longword.
+	bra.s	.Loop			; Continue through the table.
+
+;-----> Gestion des banques \ Bank registration
+;	A1=bank data. In Debug builds, D0=0 links a simple bank in place;
+;	nonzero D0 selects the copy path. Sprite and icon banks are handled separately.
+Get_Bank
+	movem.l	a2/d2-d4,-(sp)	; Preserve registers used while preparing the bank.
+; Test the bank signature to distinguish special sprite and icon banks.
+	cmp.l	#"AmSp",(a1)		; AmSp identifies sprite-bank data.
+	beq.s	.Spr			; Build a managed sprite bank.
+	cmp.l	#"AmIc",(a1)		; AmIc identifies icon-bank data.
+	beq.s	.Ico			; Build a managed icon bank.
+; Other bank types can be linked directly into the current bank list.
+
+	IFNE	Debug
+	tst.w	d0			; In Debug builds, check whether this bank must be copied.
+	bne.s	.Debug			; Nonzero selects the copy path; zero links it in place.
+	ENDC
+
+; Normal path: reuse this loaded hunk as a bank-list node; no copy is needed.
+	move.l	Cur_Banks(a5),a0	; Address the current bank-list head slot.
+	subq.l	#8,a1			; Step back from the bank data to its 8-byte allocation header.
+	move.l	(a1),4(a1)		; Copy the total allocation size into the bank node's size field.
+	subq.l	#8,4(a1)		; Store the payload size, excluding the two-longword header.
+	move.l	(a0),(a1)		; Link the new node to the previous first bank.
+	move.l	a1,(a0)			; Install this bank as the new list head.
+	bsr	ClrLastLoad		; Remove it from temporary hunk tracking without freeing it.
+	bra	.Ok			; Finish registration and return the bank address.
+
+; Debug path: copy an ordinary bank into AMOS-managed memory.
+	IFNE	Debug
+; TypeOfMem(A1), Exec LVO -534: returns the memory-type flags in D0.
+.Debug	move.l	-8(a6),a1		; Read the source block address from the load-tracking list.
+	movem.l	a0-a1/a6/d1-d2,-(sp)	; Preserve the load-list cursor and working registers.
+	move.l	$4.w,a6			; Load ExecBase.
+	jsr	-$216(a6)		; Query the source block's memory type with TypeOfMem.
+	movem.l	(sp)+,a0-a1/a6/d1-d2	; Restore registers while keeping the flags returned in D0.
+	btst	#1,d0			; Is the source block in CHIP memory?
+	bne.s	.Chip			; Keep the copy in CHIP memory when it is.
+	move.l	-4(a6),d0		; Read the source block size from the tracking list.
+	SyCall	MemFast			; Allocate the copy in fast memory; A0 receives its address.
+	bra.s	.Suit			; Check the allocation result.
+.Chip	move.l	-4(a6),d0		; Read the source block size from the tracking list.
+	SyCall	MemChip			; Allocate the copy in CHIP memory; A0 receives its address.
+.Suit	beq	.Error			; Report failure if no copy block was allocated.
+	exg.l	a0,a1			; Set A0=source and A1=destination for H_Copy.
+	bsr	H_Copy			; Copy the complete source block to the new allocation.
+	move.l	Cur_Banks(a5),a0	; Address the current bank-list head slot.
+	move.l	(a1),4(a1)		; Copy the allocation size into the bank node's size field.
+	subq.l	#8,4(a1)		; Exclude the two-longword list header from the bank size.
+	move.l	(a0),(a1)		; Link the copy to the previous first bank.
+	move.l	a1,(a0)			; Install the copy as the new list head.
+	bsr	EffLastLoad		; Free the original hunk now that the copy is linked.
+	bra	.Ok			; Return the registered bank.
+	ENDC
+; Sprite banks use type 1, the "Sprites " name, and Bob/Data flags.
+.Spr	moveq	#1,d3			; Set the sprite-bank type.
+	lea	Head_Sprite(pc),a0	; Select the standard sprite-bank name.
+	moveq	#1<<Bnk_BitBob+1<<Bnk_BitData,d4	; Set the Bob and data-bank flags.
+	bra.s	.SprIco			; Use the shared sprite/icon bank builder.
+; Icon banks use type 2, the "Icons   " name, and Icon/Data flags.
+.Ico	moveq	#2,d3			; Set the icon-bank type.
+	lea	Head_Icon(pc),a0	; Select the standard icon-bank name.
+	moveq	#1<<Bnk_BitIcon+1<<Bnk_BitData,d4	; Set the Icon and data-bank flags.
+; Build a managed bank and copy its sprite/icon data.
+.SprIco	move.l	a0,-(sp)		; Save the selected bank name.
+	addq.l	#4,a1			; Skip the AmSp/AmIc signature.
+	move.w	(a1)+,d2		; Read the stored sprite-count loop value.
+	move.w	d2,d0			; Reserve eight bytes per sprite entry.
+	lsl.w	#3,d0
+	add.w	#24+2+32*2,d0		; Add bank metadata and the 32-word palette.
+	ext.l	d0			; Sign-extend the computed size for the allocator.
+	SyCall	MemFastClear		; Allocate a cleared bank block; A0 receives its address.
+; On this failure path the saved name remains on the stack before .Out.
+	beq.s	.Error			; Report failure if the bank block could not be allocated.
+	move.l	a0,a2			; Keep the new bank-list node address in A2.
+	move.l	Cur_Banks(a5),a0	; Address the current bank-list head slot.
+	move.l	(a0),(a2)		; Link the new node to the previous first bank.
+	move.l	a2,(a0)			; Install the new bank as the list head.
+	subq.l	#8,d0			; Exclude the two-longword list header from the bank size.
+	move.l	d0,4(a2)		; Store the bank payload size in its list node.
+	lea	8(a2),a2		; Advance past the list header to the bank metadata.
+	move.l	d3,(a2)+		; Store the bank type.
+	move.w	d4,(a2)+		; Store the bank flags.
+	clr.w	(a2)+			; Clear the reserved header word.
+	move.l	(sp)+,a0		; Restore the selected bank name.
+	move.l	(a0)+,(a2)+		; Copy the eight-byte name into the bank header.
+	move.l	(a0)+,(a2)+
+	move.w	d2,(a2)+		; Store the sprite-count loop value.
+	bra.s	.SIn			; Begin processing the sprite entries.
+.SLoop	move.w	(a1),d0			; Read the first sprite size field.
+	mulu	2(a1),d0		; Multiply by the second size field.
+	mulu	4(a1),d0		; Multiply by the third size field.
+	beq.s	.SNext			; Skip allocation for an empty sprite.
+	lsl.l	#1,d0			; Convert the computed word count to bytes.
+	add.l	#10,d0			; Include the ten-byte source sprite header.
+	SyCall	MemChip			; Allocate the sprite data in CHIP memory.
+	beq.s	.Error			; Report failure if the sprite allocation failed.
+	move.l	a0,(a2)			; Store its CHIP-memory address in the bank entry.
+	exg	a0,a1			; Set A0=source sprite and A1=destination block.
+	bsr	H_Copy			; Copy the complete sprite record.
+	exg	a0,a1			; Restore A0 and the source cursor in A1.
+	lea	-10(a1,d0.l),a1		; Position A1 ten bytes before the end of the source record.
+.SNext	lea	10(a1),a1		; Finish advancing to the next record (or skip an empty record's header).
+	addq.l	#8,a2			; Advance to the next sprite entry.
+.SIn	dbra	d2,.SLoop		; Process entries until the DBRA counter expires.
+	moveq	#32-1,d0		; Set the loop counter for 32 palette words.
+.Pal	move.w	(a1)+,(a2)+		; Copy one palette word.
+	dbra	d0,.Pal			; Continue through the 32-word palette.
+	bsr	EffLastLoad		; Free the original hunk after building the managed bank.
+; Return the first bank's data address.
+.Ok	move.l	Cur_Banks(a5),a0	; Address the current bank-list head slot.
+	move.l	(a0),a0			; Load the first bank node.
+	lea	8*3(a0),a0		; Return its data address, after the 24-byte header.
+	moveq	#0,d0			; Report success.
+	bra.s	.Out			; Restore saved registers and return.
+; An allocation failed; keep the source hunk tracked for caller cleanup.
+.Error	moveq	#1,d0			; Report failure.
+.Out	movem.l	(sp)+,a2/d2-d4		; Restore the saved registers.
+	rts				; Return.
+
+;	Enleve le dernier hunk de la liste \ Remove and free the newest tracked hunk.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+EffHunk	move.l	Header_DebPrg(pc),a0	; Address the program header and hunk-list head.
+	move.l	-4(a0),d0		; Read the longword-scaled pointer to the newest hunk.
+	lsl.l	#2,d0			; Convert it to a byte address.
+	move.l	d0,a1			; A1 now points to the hunk's link field.
+	move.l	(a1),-4(a0)		; Replace the list head with this hunk's next link.
+	move.l	-(a1),d0		; Step back to the block base and load its allocation size.
+	bra	H_Free			; Free the block using A1=base and D0=size.
+
+;	Decompacte et enleve de la liste le HUNK suivant le header
+; Decode the next hunk, decompress it when needed, and track its allocation.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; A6 points to the cleanup-tracking list; success returns A1=payload and D1=payload size.
+; D0 status: 1=hunk loaded, 0=end of list, -1=allocation failure.
+DecHunk	movem.l	a0/a2-a5/d2-d7,-(sp)	; Preserve registers used while processing the hunk.
+	move.l	Header_DebPrg(pc),a4	; Address the program header and its hunk-list head.
+	move.l	-4(a4),d0		; Read the longword-scaled pointer to the current hunk.
+	lsl.l	#2,d0			; Convert the stored pointer to a byte address.
+	beq	DecEnd			; No hunk remains when the list pointer is zero.
+	move.l	d0,a2			; A2 points to the hunk's link field.
+; A compressed hunk has a marker in its header; otherwise its data is ready to use.
+	cmp.l	#$78566467,4(a2)	; Check for the compressed-hunk signature.
+	beq.s	DecHC			; Decompress this hunk when the signature matches.
+; Uncompressed path: detach the hunk and transfer it to the cleanup-tracking list.
+	move.l	(a2),-4(a4)		; Replace the hunk-list head with this hunk's next link.
+	move.l	-(a2),d1		; Step back to the allocation base and read its total size.
+	move.l	a2,(a6)+		; Record the allocation base for later cleanup.
+	move.l	d1,(a6)+		; Record its total allocated size.
+	lea	8(a2),a1		; Return the data after the two-longword allocation header.
+	subq.l	#8,d1			; Report the payload size separately from that header.
+	moveq	#1,d0			; Report that a hunk was loaded.
+	bra.s	DecEnd			; Restore preserved registers and return.
+; Compressed path: allocate a matching public memory type, then unpack into it.
+DecHC	move.l	a2,a1			; Pass the source hunk address to TypeOfMem.
+; TypeOfMem(A1), Exec LVO -534: returns memory-type flags in D0.
+	movem.l	a0-a1/a6/d1-d2,-(sp)	; Preserve working registers around the Exec call.
+	move.l	$4.w,a6			; Load ExecBase.
+	jsr	-$216(a6)		; Query the source hunk's memory type.
+	movem.l	(sp)+,a0-a1/a6/d1-d2	; Restore registers while retaining the flags in D0.
+	and.l	#$0003,d0		; Keep public/chip attributes and discard FAST/other flags.
+	or.w	#$0001,d0		; Require public memory for the decompressed block.
+	move.l	d0,d1			; Pass the memory requirements to H_Ram.
+	move.l	8(a2),d2		; Read the decompressed payload size from the hunk header.
+	move.l	d2,d0			; Request that many payload bytes.
+	addq.l	#8,d0			; Include the two-longword allocation header.
+	bsr	H_Ram			; Allocate the decompressed block.
+	bne.s	.Skip			; Continue when allocation succeeded.
+	moveq	#-1,d0			; Report allocation failure.
+	bra.s	DecEnd			; Return without detaching the compressed source hunk.
+.Skip	addq.l	#8,d0			; Advance past the new block's allocation header.
+	move.l	d0,a1			; A1 points to the decompression destination.
+	movem.l	a1/d2,-(sp)		; Save the destination and decompressed payload size.
+	movem.l	a2/a4,-(sp)		; Save the source hunk and program-header pointers.
+	move.l	d0,d3			; Pass the destination base to UnSquash.
+	move.l	12(a2),d1		; Read the compressed data size.
+	move.l	d1,d0			; H_Copy copies this many compressed bytes.
+	lea	16(a2),a0		; Address the compressed bytes in the source hunk.
+	bsr	H_Copy			; Copy them into the new block for in-place decompression.
+	bsr	UnSquash		; Decompress there; this caller does not check D3's error result.
+	movem.l	(sp)+,a1/a4		; Restore the source hunk link and program-header pointers.
+	move.l	(a1),-4(a4)		; Detach the compressed source hunk from the list.
+	move.l	-(a1),d0		; Step back to its allocation base and read its size.
+	bsr	H_Free			; Release the compressed source block.
+	movem.l	(sp)+,a1/d1		; Restore the output pointer and decompressed payload size.
+	lea	-8(a1),a0		; Recover the new allocation's header address.
+	move.l	d1,d0			; Start with the decompressed payload size.
+	addq.l	#8,d0			; Include the allocation header in the tracked size.
+	move.l	a0,(a6)+		; Track the decompressed allocation base.
+	move.l	d0,(a6)+		; Track its total size for later cleanup.
+	move.l	d0,(a0)			; Store the total size in its allocation header.
+	clr.l	4(a0)			; Clear the link field in the new hunk header.
+	moveq	#1,d0			; Report that a hunk was loaded successfully.
+DecEnd	movem.l	(sp)+,a0/a2-a5/d2-d7	; Restore preserved registers.
+	tst.l	d0			; Set condition codes for the 1/0/-1 status.
+	rts				; Return status, payload pointer, and payload size.
+
+;	Enleve le dernier pointeur de la liste (a6) \ Pop and free the latest tracked allocation.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+EffLastLoad
+	movem.l	a1/d0,-(sp)	; Preserve the caller's A1 and D0.
+	move.l	-(a6),d0	; Pop the allocation size from the tracking list.
+	clr.l	(a6)		; Clear the removed size entry.
+	move.l	-(a6),a1	; Pop the matching allocation address.
+	clr.l	(a6)		; Clear the removed address entry.
+	bsr	H_Free		; Free the block using A1=address and D0=size.
+	movem.l	(sp)+,a1/d0	; Restore the caller's registers.
+	rts			; Return with A6 reset to the previous tracking-list end.
+;	Efface de la liste le dernier pointeur \ Remove the latest tracking pair without freeing it.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ClrLastLoad
+	clr.l	-(a6)	; Remove the size entry and move A6 back one longword.
+	clr.l	-(a6)	; Remove the matching address entry; ownership transfers elsewhere.
+	rts		; Return with the allocation still in memory.
+; 	Libere les buffers de chargement \ Free tracked loading buffers.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+;	A2 points to address/size pairs; D2 is the number of entries to inspect.
+Free_Memories
+	subq.w	#1,d2		; Convert the entry count to DBRA's final index.
+.Loop	move.l	(a2),d0		; Read this entry's allocation address.
+	beq.s	.Skip		; Skip empty entries.
+	move.l	d0,a1		; Pass the block address to H_Free.
+	move.l	4(a2),d0	; Read the allocation size in bytes.
+	beq.s	.Skip		; Do not free an entry with a zero size.
+	bsr	H_Free		; Free this block using A1 and D0.
+.Skip	addq.l	#8,a2		; Advance to the next address/size pair.
+	dbra	d2,.Loop	; Process the remaining entries.
+	rts			; Return after checking the table.
+
+
+; The shared Squasher entry uses D0=0 to squash and nonzero to select this decoder.
+; This label itself reuses D0 as the bit buffer; direct callers need not set it.
+; Here D3 is the buffer base and D1 is the packed-data length; packed bytes are
+; decoded backwards in place. On return D3 is the decoded length, -1 means bad
+; data/checksum, and -2 means decoding would write before the buffer base.
+UnSquash:
+	MOVE.L	D3,D0		; Use the buffer base to calculate the packed-stream end.
+	ADD.L	D0,D1		; D1 becomes the end address of the packed bytes.
+	MOVEA.L	D1,A0		; Start reading the packed stream from its end.
+	MOVEA.L	D0,A1		; Keep the buffer base as the lower output bound.
+	MOVEA.L	-(A0),A2	; Read the recorded decoded length from the trailer.
+	move.l	a2,d7		; Save the length for the success return.
+	ADDA.L	A1,A2		; Set the output cursor to the end of the decoded data.
+	MOVE.L	-(A0),D5	; Load the checksum accumulator from the trailer.
+	MOVE.L	-(A0),D0	; Load the initial 32-bit bit-buffer word.
+	EOR.L	D0,D5		; Fold it into the checksum state.
+L22446E
+; Reserved Flash-specific patch point; the following NOP placeholders are inactive.
+;	nop
+;	nop
+	LSR.L	#1,D0		; Consume a control bit from the bit buffer.
+	BNE.S	L224476		; Refill only when the current word is exhausted.
+	BSR	L2244E8		; Load another bit-buffer word.
+L224476	BCS.S	L2244AE		; A set control bit selects the alternate run-code path.
+; Otherwise decode a literal run or a short copy form.
+	MOVEQ	#8,D1		; Prepare the 8-bit offset for the short-copy form.
+	MOVEQ	#1,D3		; Set a DBRA index for its two-byte copy.
+	LSR.L	#1,D0		; Read the run-form control bit.
+	BNE.S	L224484		; Continue if bits remain.
+	BSR	L2244E8		; Refill the bit buffer when exhausted.
+L224484	BCS.S	L2244D4		; Select the short copy form when this bit is set.
+	MOVEQ	#3,D1		; Read a compact literal-run index.
+	CLR.W	D4		; No extra run-length adjustment for this form.
+L22448A	BSR	L2244F4		; Read D1 bits into D2.
+	MOVE.W	D2,D3		; Set the DBRA index for the literal-byte run.
+	ADD.W	D4,D3		; Add any long-form adjustment to the index.
+; Literal-byte output runs backward from the end of the destination buffer.
+L224492	MOVEQ	#7,D1		; Read eight bits for one literal byte.
+L224494	LSR.L	#1,D0		; Shift the next stream bit into the carry.
+	BNE.S	L22449A		; Refill only when no bits remain.
+	BSR.S	L2244E8		; Refill the bit buffer.
+L22449A	ROXL.L	#1,D2		; Accumulate the literal byte in D2.
+	DBF	D1,L224494	; Read all eight bits.
+	cmp.l	a1,a2		; Ensure a destination byte remains above the lower bound.
+	ble.b	bad_squash_mem	; Reject a write that would cross the buffer start.
+	MOVE.B	D2,-(A2)	; Write this literal byte backwards.
+	DBF	D3,L224492	; Emit the rest of the literal run.
+	BRA.S	L2244E0		; Check completion or decode another run.
+L2244A8	MOVEQ	#8,D1		; Use the extended literal-run length code.
+	MOVEQ	#8,D4		; Add eight to the literal-run DBRA index.
+	BRA.S	L22448A		; Decode and emit this run.
+; Decode the alternate run code: it selects copy forms or an extended literal run.
+L2244AE	MOVEQ	#2,D1		; Read the compact copy-run selector.
+	BSR.S	L2244F4		; Decode it into D2.
+	CMP.B	#2,D2		; Is this one of the short copy forms?
+	BLT.S	L2244CA		; Decode the short form's offset and count.
+	CMP.B	#3,D2		; Does this selector request the extended run form?
+	BEQ.S	L2244A8		; Select the extended literal-run form.
+	MOVEQ	#8,D1		; Read the extended copy-run offset.
+	BSR.S	L2244F4		; Decode the offset into D2.
+	MOVE.W	D2,D3		; Set the copy-run loop counter.
+	MOVE.W	#$C,D1		; Set the bit width for its length code.
+	BRA.S	L2244D4		; Decode the remaining copy-run fields.
+L2244CA	MOVE.W	#9,D1		; Set the short-form copy-code bit width.
+	ADD.W	D2,D1		; Adjust the width for the selector.
+	ADDQ.W	#2,D2		; Form the short-copy loop index.
+	MOVE.W	D2,D3		; Save the loop index while the offset is decoded.
+L2244D4	BSR.S	L2244F4		; Read the copy offset into D2.
+; Copy bytes from the decoded region at a positive offset from the cursor.
+L2244D6	SUBQ.W	#1,A2		; Move the output cursor back one byte.
+	cmp.l	a1,a2		; Check the lower output bound.
+	blt.b	bad_squash_mem	; Reject a copy that would cross the buffer start.
+	MOVE.B	0(A2,D2.W),(A2)	; Copy a byte from already-decoded output.
+	DBF	D3,L2244D6	; Repeat for the rest of the back-reference run.
+L2244E0	CMPA.L	A2,A1		; Has the output cursor reached the buffer base?
+	BLT	L22446E		; If not, decode another run.
+	tst.l	d5		; Check the accumulated stream checksum.
+	beq.b	check_ok	; Zero means the checksum is valid.
+	moveq.l	#-1,d3		; Return the bad-data/checksum error.
+	rts			; Finish with the error code in D3.
+check_ok:
+	move.l	d7,d3		; Return the decoded length.
+	RTS			; Finish successfully.
+bad_squash_mem:
+	moveq.l	#-2,d3		; Return the output-bounds error.
+	rts			; Finish with the error code in D3.
+
+; Refill the bit buffer from the preceding packed word and update the checksum.
+L2244E8	MOVE.L	-(A0),D0	; Read the next longword while moving backward.
+	EOR.L	D0,D5		; Fold the word into the checksum state.
+	MOVE.B	#$10,CCR	; Set the extend-bit sentinel for the bit reader.
+	ROXR.L	#1,D0		; Rotate the sentinel into the bit buffer.
+	RTS			; Return with the next stream bits available.
+
+; Read D1 bits from the stream into D2, refilling the word buffer as required.
+L2244F4	SUBQ.W	#1,D1		; Convert the requested bit count to a DBRA index.
+	CLR.W	D2		; Start with an empty result.
+L2244F8	LSR.L	#1,D0		; Shift one stream bit into the extend flag.
+	BNE.S	L224506		; Continue while bits remain in the current word.
+	MOVE.L	-(A0),D0	; Otherwise read the preceding packed word.
+	EOR.L	D0,D5		; Update the checksum state.
+	MOVE.B	#$10,CCR	; Restore the bit-reader sentinel.
+	ROXR.L	#1,D0		; Put the sentinel into the new bit buffer.
+L224506	ROXL.L	#1,D2		; Append the next bit to the result.
+	DBF	D1,L2244F8	; Continue until the requested bits are read.
+	RTS			; Return the decoded value in D2.
+
+Header_DZ	dc.l	0		; Pointer slot for the allocated header data zone.
+Header_DebPrg	dc.l	0		; Pointer to the current program header.
+Header_Pile	dc.l	0		; Saved stack pointer for returning to the startup caller.
+
+; Reset the RS offset and lay out the per-header data structure.
+		RsReset
+H_Flags		rs.l	1		; Full 32-bit program/header flags.
+Prg_Flags	equ	H_Flags		; Alias for the complete flags longword.
+Head_Flags	equ	H_Flags+3	; Low-order flag byte within the big-endian longword.
+
+H_DosBase	rs.l	1		; dos.library base.
+H_IntBase	rs.l	1		; intuition.library base.
+H_WAddress	rs.l	1		; AMOS library entry address.
+H_WSegment	rs.l	1		; LoadSeg segment-list BPTR for cleanup.
+H_Message	rs.l	1		; Workbench startup-message pointer, or zero for CLI.
+H_Program	rs.l	1		; Loaded program base address.
+H_Libraries	rs.l	1		; Loaded library base address.
+H_DataZone	rs.l	1		; Pointer slot for the allocated header data zone.
+H_DataA5	rs.l	1		; Base address of the AMOS runtime data zone.
+
+H_WStarted	rs.b	1		; Whether AMOS system startup completed.
+H_Short		rs.b	1		; Short-memory startup state.
+H_PRun		rs.b	1		; PRUN mode flag.
+		rs.b	1		; Pad to keep the following longword table aligned.
+
+H_Load		rs.l	12*2		; Twelve allocation base/size pairs for cleanup.
+H_DZLong	equ	__RS		; Total size of this header data structure.
+
+H_NLoad		equ	12		; Number of entries in H_Load.
+
+; Definition du petit requester
+; Define the small requester's IntuiText structures.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+H_AutoBody	dc.b	2,0		; it_FrontPen, it_BackPen.
+		dc.w	1		; it_DrawMode=0, alignment byte=1 (big-endian).
+		dc.w	8,7		; it_LeftEdge, it_TopEdge.
+		dc.l	0		; it_ITextFont: use the default font.
+		dc.l	0		; it_IText: filled with the requester message at runtime.
+		dc.l	0		; it_NextText: no following text.
+H_AutoClick	dc.b	0,1		; Negative-button IntuiText: front and back pens.
+		dc.w	1		; it_DrawMode=0, alignment byte=1 (big-endian).
+		dc.w	5,4		; it_LeftEdge, it_TopEdge.
+		dc.l	0		; it_ITextFont: use the default font.
+		dc.l	0		; it_IText: set to H_Click at runtime.
+		dc.l	0		; it_NextText: no following text.
+H_Click		dc.b	" Cancel ",0	; NUL-terminated negative-button label.
+		even			; Align the following strings to a word boundary.
+
+DosName		dc.b	"dos.library",0	; DOS library name.
+IntName		dc.b	"intuition.library",0	; Intuition library name.
+GfxName		dc.b	"graphics.library",0	; Graphics library name.
+OOfMem		dc.b	"Out of memory.",0	; Out-of-memory requester text.
+NoAMOSlib	dc.b	"Cannot open AMOS.library (V2.00 or over).",0	; Library-open error text.
+LibName1	dc.b	"Libs:AMOS.library",0	; First AMOS library search path.
+LibName2	dc.b	"APSystem/AMOS.library",0	; Alternate AMOS library path.
+LibName3	dc.b	"Libs/AMOS.library",0	; Final AMOS library search path.
+		even			; Keep following data word-aligned.
+Head_Sprite	dc.b	"Sprites ",0	; Standard eight-character sprite-bank name.
+Head_Icon	dc.b	"Icons   ",0	; Standard eight-character icon-bank name.
+		even
+
+
+FInit					; End of the compiled header image.
+LInit		equ 	FInit-DebPrg	; Byte offset from DebPrg to the end marker.

@@ -1,0 +1,745 @@
+;---------------------------------------------------------------------
+;    **   **   **  ***   ***   ****     **    ***  **  ****
+;   ****  *** *** ** ** **     ** **   ****  **    ** **  **
+;  **  ** ** * ** ** **  ***   *****  **  **  ***  ** **
+;  ****** **   ** ** **    **  **  ** ******    ** ** **
+;  **  ** **   ** ** ** *  **  **  ** **  ** *  ** ** **  **
+;  **  ** **   **  ***   ***   *****  **  **  ***  **  ****
+;---------------------------------------------------------------------
+; AMOSPro Picture compactor extension source code,
+; By Fran�ois Lionet
+; AMOS, AMOSPro and AMOS Compiler (c) Europress Software 1990-1992
+; To be used with AMOS1.3 and over
+;---------------------------------------------------------------------
+;
+;  Published under the MIT Licence
+;
+;  Copyright (c) 1992 Europress Software
+;  Copyright (c) 2020 Francois Lionet
+;
+;  Permission is hereby granted, free of charge, to any person
+;  obtaining a copy of this software and associated documentation
+;  files (the "Software"), to deal in the Software without
+;  restriction, including without limitation the rights to use,
+;  copy, modify, merge, publish, distribute, sublicense, and/or
+;  sell copies of the Software, and to permit persons to whom the
+;  Software is furnished to do so, subject to the following
+;  conditions:
+;
+;  The above copyright notice and this permission notice shall be
+;  included in all copies or substantial portions of the Software.
+;
+;  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+;  EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+;  OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+;  NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+;  HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+;  WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+;  ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR
+;  THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+;
+;---------------------------------------------------------------------
+; Please refer to the _Music.s file for more informations
+;---------------------------------------------------------------------
+
+ExtNb		equ	2-1		; Zero-based extension index 1: configured slot 2.
+
+;---------------------------------------------------------------------
+;		Include the files automatically calculated by
+;		Library_Digest.AMOS
+;---------------------------------------------------------------------
+; The size and label includes are generated from this source. The Windows build
+; uses Library_Digest.py; the remaining includes provide shared definitions.
+		Include	"+Compact_Size.s"	; Generated Lib_Size function count.
+		Include	"+Compact_Labels.s"	; Generated routine identifiers.
+ 		Include	"+AMOS_Includes.s"	; Shared AMOS definitions and macros.
+		Include	"+Version.s"		; Shared version definitions.
+; Relocatable section lengths consumed by the AMOS and compiler library loaders.
+Start		dc.l	C_Tk-C_Off	; Function-size table length.
+		dc.l	C_Lib-C_Tk	; Token-table length.
+		dc.l	C_Title-C_Lib	; Library routines and data length.
+		dc.l	C_End-C_Title	; Title and trailing data length.
+		dc.w	0		; Does not set the compiler's always-initialize flag.
+		dc.b	"AP20"		; AMOSPro 2.0 library-format identifier.
+
+;---------------------------------------------------------------------
+;		Creates the pointers to functions
+;---------------------------------------------------------------------
+; MC emits routine lengths in words, not pointers. The loader uses the
+; lengths to construct routine addresses; Lib_Size is generated.
+		MCInit			; Macro: initialize the label counters.
+C_Off					; Start of the routine-size table.
+		REPT	Lib_Size	; Generate one entry per routine.
+		MC			; Macro: emit the next routine length divided by two.
+		ENDR			; End the repeated macro invocations.
+
+***********************************************************
+* 		COMPACTOR TOKENS
+
+; TOKEN_START and TOKEN_END are source markers used by Library_Digest.
+; Each entry pairs instruction and function routine IDs; L_Nul means no
+; function handler. I denotes an instruction, 0 a numeric parameter, and
+; t the TO separator. The final name byte has bit 7 set.
+; ! marks a name for reuse; $80 reuses it. -2 introduces another form,
+; while -1 ends the list of forms for that name.
+;		TOKEN_START
+C_Tk		dc.w 	1,0		; Required initial token-table entry.
+		dc.b 	$80,-1		; Empty encoded name and definition terminator.
+		dc.w 	L_InPack2,L_Nul	; PACK: two numeric parameters separated by TO.
+		dc.b 	"!pac","k"+$80,"I0t0",-2
+		dc.w	L_InPack6,L_Nul	; PACK: six numeric parameters.
+		dc.b	$80,"I0t0,0,0,0,0",-1
+		dc.w 	L_InSPack2,L_Nul	; SPACK: two numeric parameters separated by TO.
+		dc.b 	"!spac","k"+$80,"I0t0",-2
+		dc.w	L_InSPack6,L_Nul	; SPACK: six numeric parameters.
+		dc.b	$80,"I0t0,0,0,0,0",-1
+		dc.w	L_InUnpack1,L_Nul	; UNPACK: one numeric parameter.
+		dc.b	"!unpac","k"+$80,"I0",-2
+		dc.w 	L_InUnpack2,L_Nul	; UNPACK: two numeric parameters separated by TO.
+		dc.b	$80,"I0t0",-2
+		dc.w 	L_InUnpack3,L_Nul	; UNPACK: three comma-separated numeric parameters.
+		dc.b	$80,"I0,0,0",-1
+;		TOKEN_END
+		dc.w 	0			; End-of-table word.
+		dc.l	0			Important! Required trailing zero longword.
+
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 	THE LIBRARY
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+;---------------------------------------------------------------------
+	Lib_Ini	0			; Macro: initialize the library routine counter to zero.
+;---------------------------------------------------------------------
+
+C_Lib					; Start of the library routine section.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 	COLD START
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; D1.L must contain "APex", the signature supplied by Library_Init.
+; Success returns extension index 1 in D0 and $0110 in D1.W.
+; A signature mismatch returns D0=-1 and clears A0.
+	Lib_Def	Compact_Cold		; Macro: define routine 0 and advance the counter.
+; - - - - - - - - - - - - -
+	cmp.l	#"APex",d1		Version 1.10 or over? Check the caller signature.
+	bne.s	BadVer			; Reject a mismatch using the comparison's condition codes.
+	moveq	#ExtNb,d0		* Extension number; return zero-based index 1.
+	move.w	#$0110,d1		* Current version; return the literal version word.
+	rts				; Return to the library initializer.
+; In case this extension is runned on AMOSPro V1.00
+BadVer	moveq	#-1,d0			* Bad version number; report failure.
+	sub.l	a0,a0			; Clear A0.
+	rts				; Return to the library initializer.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 	ONE EMPTY SPACE
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+	Lib_Empty			; Macro: reserve an empty numbered routine slot.
+; - - - - - - - - - - - - -
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	PACK Screen,Bank#
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; The two-parameter form supplies a default rectangle before entering InPack6.
+; A3 is the AMOS parameter stack; D3 initially holds the bank argument.
+	Lib_Par	InPack2			; Macro: define the numbered parameter entry.
+; - - - - - - - - - - - - -
+	move.l	d3,-(a3)		; Push the bank argument back onto the parameter stack.
+	clr.l	-(a3)			; Supply X1=0.
+	clr.l	-(a3)			; Supply Y1=0.
+	move.l	#10000,d3		; Use 10000 for the default upper coordinates.
+	move.l	d3,-(a3)		; Push X2=10000; D3 remains Y2=10000.
+	Rbra	L_InPack6		; Macro: branch to the six-parameter form.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	PACK Screen,Bank#
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; PacPar clamps the upper bounds to the screen and validates the rectangle
+; and bank number. The default 10000 is a bound, not an unlimited size.
+	Lib_Par	InPack6			; Macro: define the numbered parameter entry.
+; - - - - - - - - - - - - -
+	Rbsr	L_PacPar		; Macro: resolve screen, bank and rectangle parameters.
+	Rbsr	L_GetSize		; Macro: estimate packed size and select a square size.
+	Rbsr	L_ResBank		; Macro: reserve the destination packed-picture bank.
+	Rbsr	L_Pack			; Macro: write the packed bitmap into the bank.
+	rts				; Return when packing completes.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	SPACK Screen,Bank#
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; The two-parameter form supplies a default rectangle before entering InSPack6.
+; A3 is the AMOS parameter stack; D3 initially holds the bank argument.
+	Lib_Par	InSPack2		; Macro: define the numbered parameter entry.
+; - - - - - - - - - - - - -
+	move.l	d3,-(a3)		; Push the bank argument back onto the parameter stack.
+	clr.l	-(a3)			; Supply X1=0.
+	clr.l	-(a3)			; Supply Y1=0.
+	move.l	#10000,d3		; Use 10000 for the default upper coordinates.
+	move.l	d3,-(a3)		; Push X2=10000; D3 remains Y2=10000.
+	Rbra	L_InSPack6		; Macro: branch to the six-parameter form.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	SPACK Screen,Bank#,X1,Y1 TO X2,Y2
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; Unlike PACK, SPACK prefixes the packed bitmap with a screen-definition
+; header. PacPar validates the parameters and clamps upper bounds to the screen.
+	Lib_Par	InSPack6		; Macro: define the numbered parameter entry.
+; - - - - - - - - - - - - -
+	Rbsr	L_PacPar		; Macro: resolve screen, bank and rectangle parameters.
+	Rbsr	L_GetSize		; Macro: estimate bitmap size and select a square size.
+	add.l	#PsLong,d0		; Add the 90-byte screen header to the bank size.
+	Rbsr	L_ResBank		; Macro: reserve the bank; A0=screen and A1=bank data.
+* Screen definition header
+	move.l	#SCCode,(a1)		; Write the packed-screen signature $12031990.
+	move.w	EcTx(a0),PsTx(a1)	; Save bitmap width.
+	move.w	EcTy(a0),PsTy(a1)	; Save bitmap height.
+	move.w	EcNbCol(a0),PsNbCol(a1)	; Save the screen colour count.
+	move.w	EcNPlan(a0),PsNPlan(a1)	; Save the bitplane count.
+	move.w	EcCon0(a0),PsCon0(a1)	; Save the Amiga BPLCON0 display-control value.
+	move.w	EcAWX(a0),PsAWx(a1)	; Save requested display X position.
+	move.w	EcAWY(a0),PsAWy(a1)	; Save requested display Y position.
+	move.w	EcAWTX(a0),PsAWTx(a1)	; Save requested display width.
+	move.w	EcAWTY(a0),PsAWTy(a1)	; Save requested display height.
+	move.w	EcAVX(a0),PsAVx(a1)	; Save requested bitmap X offset.
+	move.w	EcAVY(a0),PsAVy(a1)	; Save requested bitmap Y offset.
+	movem.l	a0/a1,-(sp)		; Preserve the screen and bank addresses.
+	moveq	#31,d0			; DBRA count for 32 palette words.
+	lea	EcPal(a0),a0		; Point to the source screen palette.
+	lea	PsPal(a1),a1		; Point to the header palette.
+SPac1	move.w	(a0)+,(a1)+		; Copy one palette word.
+	dbra	d0,SPac1		; Repeat until all 32 words are copied.
+	movem.l	(sp)+,a0/a1		; Restore the screen and bank addresses.
+	lea	PsLong(a1),a1		; Advance to the packed-bitmap destination.
+* Finish packing!
+	Rbsr	L_Pack			; Macro: write the packed bitmap after the screen header.
+	rts				; Return when packing completes.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	UNPACK Bank# 		-> To current screen
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; The source argument may be a bank number or a direct address: UPack later
+; resolves it through Bnk.OrAdr. Negative X/Y request the stored bitmap position.
+	Lib_Par	InUnpack1		; Macro: define the numbered parameter entry.
+; - - - - - - - - - - - - -
+	move.l	ScOnAd(a5),d0		; Load the current screen pointer; MOVE sets Z if zero.
+	Rbeq	L_JFoncall		; Macro: if Z is set, transfer to error 23.
+	move.l	d0,a1			; Pass the destination screen in A1.
+	moveq	#-1,d1			; Request the stored bitmap X position.
+	moveq	#-1,d2			; Request the stored bitmap Y position.
+	move.l	d3,d0			; Pass the source bank number or address.
+	Rbra	L_UPack			; Macro: branch to the shared unpack path.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	UNPACK Bank#,X,Y	-> To current screen
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+	Lib_Par	InUnpack3		; Macro: define the numbered parameter entry.
+; - - - - - - - - - - - - -
+	move.l	ScOnAd(a5),d0		; Load the current screen pointer; MOVE sets Z if zero.
+	Rbeq	L_JFoncall		; Macro: if Z is set, transfer to error 23.
+	move.l	d0,a1			; Pass the destination screen in A1.
+	move.l	d3,d2			; Pass the Y argument in D2.
+	move.l	(a3)+,d1		; Pop the X argument from the AMOS parameter stack.
+	move.l	(a3)+,d0		; Pop the source bank number or address.
+	Rbra	L_UPack			; Macro: branch to the shared unpack path.
+
+; - - - - - - - - - - - - -
+; Inputs: D0=bank number or address, A1=screen, D1/D2=destination X/Y.
+; Negative coordinates select the packed bitmap's stored position.
+	Lib_Def	UPack			; Macro: define the shared numbered routine.
+; - - - - - - - - - - - - -
+	movem.l	d1/a1,-(sp)		; Preserve X and the destination screen.
+	Rjsr	L_Bnk.OrAdr		; Macro: resolve D0 to a source address in A0.
+	movem.l	(sp)+,d1/a1		; Restore X and the destination screen.
+* Autoback
+	tst.w	EcAuto(a1)		* Is screen autobacked? Set condition codes from its mode.
+	bne.s	.Dbl			; Nonzero: coordinate the autoback path.
+	Rjsr	L_UnPack_Bitmap		* NOPE! Do simple unpack; return packed dimensions in D0.
+	Rbeq	L_NoPac			; Macro: Z set by the unpacker transfers to the packed-picture error.
+	rts				; Return after the single unpack.
+.Dbl	movem.l	d0-d7/a0-a2,-(sp)	* YEP! First step; save the unpack inputs and work registers.
+	EcCall	AutoBack1		; Macro: prepare autoback; total mode waits and erases BOBs.
+	movem.l	(sp),d0-d7/a0-a2	; Reload inputs without removing the saved registers.
+	btst	#BitDble,EcFlags(a1)	* DOUBLE BUFFER? Set Z when the screen flag is clear.
+	beq.s	ABPac1			; Z set: use the autobacked single-buffer path.
+; The first unpack result is not checked; only the second result is tested.
+	Rjsr	L_UnPack_Bitmap		; Macro: unpack to the first selected buffer.
+	EcCall	AutoBack2		* Second step; select or swap buffers according to the mode.
+	movem.l	(sp),d0-d7/a0-a2	; Reload the original unpack inputs.
+	Rjsr	L_UnPack_Bitmap		; Macro: unpack to the second selected buffer.
+	move.w	d0,-(sp)		; Save the second unpack's low-word result.
+	EcCall	AutoBack3		* Third step; restore or swap buffers according to the mode.
+	bra.s	ABPac2			; Join the shared result check.
+ABPac1	Rjsr	L_UnPack_Bitmap		* SINGLE BUFFER autobacked; unpack once.
+	move.w	d0,-(sp)		; Save the unpacker's low-word result.
+	EcCall	AutoBack4		; Macro: finish single-buffer autoback coordination.
+ABPac2	tst.w	(sp)+			; Test and discard the saved low-word result.
+	movem.l	(sp)+,d0-d7/a0-a2	; Restore saved registers without changing the test flags.
+	Rbeq	L_NoPac			; Macro: zero result transfers to the packed-picture error.
+	rts				; Return after autoback coordination.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	UNPACK Bank# TO screen	-> Creates/Erases screen!
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; A3 supplies the source bank number or address; D3 supplies the screen number.
+; UnPack_Screen requires an SPACK screen header and creates a destination screen
+; before unpacking its bitmap. A later unpack failure is not rolled back here.
+	Lib_Par	InUnpack2		; Macro: define the numbered parameter entry.
+; - - - - - - - - - - - - -
+	move.l	(a3)+,d0		Get bank address; pop the source argument.
+	Rjsr	L_Bnk.OrAdr		; Macro: resolve a bank number or direct address into A0.
+	move.l	d3,d0			Get screen number; pass the destination number in D0.
+	Rjsr	L_UnPack_Screen		Performs unpacking; returns dimensions in D0 and screen in A0.
+	tst.w	d0			; Test the unpacked width/result in D0's low word.
+	beq.s	.Err			; Zero: select an error using D1.W.
+	move.l	a0,ScOnAd(a5)		Branch new screen into AMOS; save its descriptor pointer.
+	move.w	EcNumber(a0),ScOn(a5)	; Save the screen's zero-based number.
+	addq.w	#1,ScOn(a5)		; Convert ScOn to its one-based representation.
+	rts				; Return after selecting the screen.
+.Err	tst.w	d1			; Test the unpacker's failure discriminator.
+	Rbeq	L_NoPac			; Macro: zero reports the packed-bitmap error.
+	Rjmp	L_OOfMem		; Macro: nonzero reports out of memory.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	Reserves memory bank, A1= number
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; Inputs: A1=bank number, D0=payload size in bytes; success returns A1=payload.
+; Bnk.Reserve removes any existing same-number bank before allocating; it is
+; not restored if allocation fails.
+	Lib_Def	ResBank			; Macro: define the numbered helper routine.
+; - - - - - - - - - - - - -
+	movem.l	a0/d1/d2,-(sp)		; Save the caller's screen pointer and working registers.
+	move.l	d0,d2			; Pass the requested payload size in D2.
+	moveq	#(1<<Bnk_BitData),d1	; Request a DATA bank with the default Fast memory type.
+	move.l	a1,d0			; Pass the bank number in D0.
+	lea	BkPac(pc),a0		; Pass the eight-byte packed-picture bank name.
+	Rjsr	L_Bnk.Reserve		; Macro: reserve or replace the bank; A0 is the payload on success.
+	Rbeq	L_JOOfMem		; Macro: Z set on allocation failure transfers to out-of-memory.
+	move.l	a0,a1			; Return the new payload address in A1.
+	movem.l	(sp)+,a0/d1/d2		; Restore the saved caller registers.
+	rts				; Return to the packer.
+; Definition packed picture bank
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; ResBank passes this fixed-width name to Bnk.Reserve for bank metadata.
+BkPac:	dc.b "Pac.Pic."		; Eight name bytes; no NUL terminator is emitted.
+	even			; Align the following data or code to an even address.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	Unpile parameters
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; Inputs: D3=Y2; A3 points to X2, Y1, X1, bank number, then screen selector.
+; Outputs: A0=screen descriptor, A2=selected bitplane-pointer table, A1=bank
+; number, D2.W/D3.W=start X in bytes/Y in lines, D4.W/D5.W=width/height.
+; Coordinate shifts, comparisons and subtraction operate on low words; the
+; helper does not explicitly clamp the starting coordinates to zero.
+	Lib_Def	PacPar			; Macro: define the numbered parameter helper.
+; - - - - - - - - - - - - -
+	move.l	d3,d5			; Save Y2 in D5.
+	move.l	(a3)+,d4		; Pop X2 into D4.
+	move.l	(a3)+,d3		; Pop Y1 into D3.
+	move.l	(a3)+,d2		; Pop X1 into D2.
+	lsr.w	#3,d4			; Convert X2's low word from pixels to bytes.
+	lsr.w	#3,d2			; Convert X1's low word from pixels to bytes.
+* Screen
+	move.l	4(a3),d1		; Read the screen selector past the bank argument.
+	Rjsr	L_GetEc			; Macro: resolve A0=screen and D0=selected bitplane-pointer table.
+	move.l	d0,a2			; Keep the bitplane-pointer table in A2.
+	cmp.w	EcTLigne(a0),d4		; Compare X2 with the screen's bytes per bitplane row.
+	bls.s	PacP1			; Unsigned lower or same: retain X2.
+	move.w	EcTLigne(a0),d4		; Otherwise clamp X2 to the row size.
+PacP1	cmp.w	EcTy(a0),d5		; Compare Y2 with the screen height.
+	bls.s	PacP2			; Unsigned lower or same: retain Y2.
+	move.w	EcTy(a0),d5		; Otherwise clamp Y2 to the screen height.
+PacP2	sub.w	d2,d4			; Compute the low-word width in bytes and set condition codes.
+	Rble	L_JFoncall		; Macro: reject a signed nonpositive width.
+	sub.w	d3,d5			; Compute the low-word height in lines and set condition codes.
+	Rble	L_JFoncall		; Macro: reject a signed nonpositive height.
+; Number of memory bank
+	move.l	(a3)+,a1		; Pop the destination bank number into A1.
+	cmp.l	#$10000,a1		; Compare the full value against the first out-of-range number.
+	Rbcc	L_JFoncall		; Macro: reject values unsigned greater than or equal to $10000.
+	addq.l	#4,a3			; Discard the screen selector from the parameter stack.
+	rts				; Return the resolved rectangle and bank.
+
+
+***************************************************************************
+*
+*       BITMAP COMPACTOR
+*                       A0: Origin screen datas
+*                       A1: Destination zone
+*			A2: Origin screen bitmap
+*                       D2: DX in BYTES
+*                       D3: DY in LINES
+*                       D4: TX in BYTES
+*                       D5: TY in LINES
+*
+***************************************************************************
+* 	ESTIMATE THE SIZE OF A PICTURE
+
+******* Makes differents tries
+*	And finds the best square size in D1
+; GetSize uses Buffer as scratch space, rather than the destination A1 described
+; above. It tests TSize's nonzero candidates that divide the rectangle height.
+; PacSize simulates each eligible candidate; the smallest estimate wins, with
+; ties keeping the earlier candidate. D0 returns its estimated byte size,
+; D1.W the candidate height, and D5.W the number of tile rows.
+; The initial best size is $10000000 and the initial candidate is zero. If no
+; estimate is smaller, the final DIVU uses zero as its divisor.
+; - - - - - - - - - - - - -
+	Lib_Def	GetSize			; Macro: define the numbered estimator routine.
+; - - - - - - - - - - - - -
+	movem.l	a1-a3/d6-d7,-(sp)	; Preserve the caller's addresses and work registers.
+	lea	TSize(pc),a3		; Point to the zero-terminated candidate-size table.
+	move.l	Buffer(a5),a1		; Use the shared buffer for the simulated packed data.
+	moveq	#0,d7			; Clear D7 before copying the height word.
+	move.w	d5,d7			; Save the rectangle height as an unsigned longword.
+	clr.w	-(sp)			; Initialize the best candidate to zero.
+	move.l	#$10000000,-(sp)	; Initialize the best estimated size.
+GSize1	move.l	d7,d5			; Restore the original height for this trial.
+	move.w	(a3)+,d1		; Read the next candidate into D1.W.
+	beq.s	GSize2			; Z set by MOVE: zero ends the table.
+	divu	d1,d5			; Divide height by candidate; quotient/remainder share D5.
+	swap	d5			; Bring the remainder into the low word.
+	tst.w	d5			; Test whether the division was exact.
+	bne.s	GSize1			; Nonzero remainder: try the next candidate.
+	swap	d5			; Restore the quotient to D5.W for PacSize.
+	bsr	PacSize			; Simulate packing; D0 receives the estimated byte size.
+	cmp.l	(sp),d0			; Compare the estimate with the current best.
+	bcc.s	GSize1			; Unsigned greater or equal: retain the earlier best.
+	move.l	d0,(sp)			; Save the smaller estimate.
+	move.w	d1,4(sp)		; Save its candidate height.
+	bra.s	GSize1			; Continue through the candidate table.
+GSize2	move.l	(sp)+,d0		; Return the best estimated size.
+	move.w	(sp)+,d1		; Return the selected candidate in D1.W.
+	move.l	d7,d5			; Restore the rectangle height.
+	divu	d1,d5			; Compute the selected number of tile rows.
+	movem.l	(sp)+,a1-a3/d6-d7	; Restore the saved caller registers.
+	rts				; Return to the packer.
+
+******* Simulate a packing
+; Inputs: A0=screen, A1=scratch buffer, A2=bitplane-pointer table,
+; D1.W=tile height, D2.W/D3.W=start X in bytes/Y in lines,
+; D4.W=width in bytes, D5.W=number of tile rows. Returns estimated bytes in D0.
+; A5 counts the simulated output; A6 addresses the temporary change-bit table.
+; The chained MULU operations use only D0.W as each successive multiplicand.
+PacSize	movem.l	d1-d7/a0-a4/a6,-(sp)	; Preserve caller registers except D0.
+	move.l	a5,-(sp)			; Save the AMOS data base for system calls.
+* Fake data zone
+        move.w 	d2,Pkdx(a1)		; Store the source X byte offset in scratch.
+        move.w 	d3,Pkdy(a1)		; Store the source Y line.
+        move.w 	d4,Pktx(a1)		; Store the width in bytes.
+        move.w 	d5,Pkty(a1)		; Store the number of tile rows.
+        move.w 	d1,Pktcar(a1)		; Store the candidate tile height.
+* Reserve intermediate table space
+	move.w	d1,d0			; Start with the tile-height word.
+	mulu	d4,d0			; Multiply low words by the width.
+	mulu	d5,d0			; Multiply the previous low word by tile rows.
+	mulu	EcNPlan(a0),d0		; Multiply the previous low word by the plane count.
+	lsr.l	#3,d0			; Convert the resulting bit count to bytes.
+	addq.l	#2,d0			; Allow two additional table bytes.
+	move.l	d0,-(sp)		; Save the allocation length.
+	move.l	a0,-(sp)		; Save the screen descriptor.
+	SyCall	MemFast			; Macro: request public memory; clearing is not requested.
+	move.l	a0,d0			; Copy the returned pointer and set Z if allocation failed.
+	move.l	(sp)+,a0		; Restore the screen pointer; MOVEA preserves condition codes.
+	Rbeq	L_JOOfMem		; Macro: Z set transfers to out-of-memory handling.
+	move.l	d0,a6			; A6 points to the temporary change-bit table.
+	move.l	d0,-(sp)		; Save its base for scanning and freeing.
+* Prepare registers
+        move.l	a2,a4	        	;a4--> picture address; A4 walks the bitplane-pointer table.
+        lea 	PkDatas1(a1),a5        	;a5--> main datas; start the simulated output cursor.
+	move.w	EcTLigne(a0),d7		; Load bytes per source bitplane row.
+	move.w	d7,d5			; Copy the row stride into D5.W.
+	mulu	d1,d5			;d5--> SY line of square; stride between tile rows.
+        move.w 	Pkdy(a1),d3		; Load the starting Y line.
+        mulu 	d7,d3			; Convert Y to a byte offset.
+        move.w 	Pkdx(a1),d0		; Load the starting X byte offset.
+	ext.l	d0			; Sign-extend the X word.
+	add.l	d0,d3			; Add X to the source offset.
+	move.w	EcNPlan(a0),-(sp)	; Save the number of bitplanes to process.
+* Main packing
+; The first temporary table byte is not cleared here; MemFast does not request
+; cleared memory. Later bytes are cleared when the bit cursor advances.
+        moveq 	#7,d1  		        * Bit pointer; start with bit 7.
+	moveq	#0,d0			; Initialize the previous source byte to zero.
+Iplan:  move.l 	(a4)+,a3		; Load the next bitplane address.
+	add.l	d3,a3			; Apply the source rectangle offset.
+        move.w 	Pkty(a1),d6		; Load the tile-row count.
+	subq.w	#1,d6			; Convert it to a DBRA countdown.
+Iligne: move.l 	a3,a2			; Start at the current tile row.
+	move.w	Pktx(a1),d4		; Load the width in byte columns.
+	subq.w	#1,d4			; Convert it to a DBRA countdown.
+Icarre: move.l 	a2,a0			; Start this tile column.
+        move.w 	Pktcar(a1),d2		; Load the tile height.
+	subq.w	#1,d2			; Convert it to a DBRA countdown.
+Ioct0: 	cmp.b 	(a0),d0         	* Compactage d'un carre / Packing a tile: compare with the previous byte.
+        beq.s 	Ioct1			; Equal: no changed byte is counted.
+	move.b	(a0),d0			; Keep the changed byte for subsequent comparisons.
+        addq.l 	#1,a5			; Count one byte in the simulated main data.
+        bset 	d1,(a6)			; Set the corresponding change bit.
+Ioct1:  dbra 	d1,Ioct2		; Advance the bit countdown; branch while it has not expired.
+        moveq 	#7,d1			; Restart at bit 7.
+        addq.l 	#1,a6			; Advance to the next change-table byte.
+	clr.b	(a6)			; Clear that new byte.
+Ioct2:  add.w 	d7,a0			; Advance one row using a sign-extended word stride.
+        dbra 	d2,Ioct0		; Continue through the tile height.
+        addq.l	#1,a2			; Advance to the next byte column.
+        dbra 	d4,Icarre		; Continue across the tile row.
+	add.l	d5,a3			; Advance to the next tile row.
+        dbra 	d6,Iligne		; Continue through the rectangle.
+	subq.w	#1,(sp)			; Count down the remaining bitplanes.
+	bne.s	Iplan			; Process another bitplane if nonzero.
+	addq.l	#2,sp			; Discard the plane counter.
+	addq.l	#1,a5			; Account for the initial main-data byte.
+* Packing of first pointers table
+; The scan uses the allocated length, including extra bytes not explicitly
+; initialized here; their contents can affect the estimate.
+	move.l	a5,a6			; Mark the simulated second pointer-table start.
+	move.l	4(sp),d2		; Load the temporary table's allocation length.
+	move.l	d2,d0			; Copy it for the second pointer-table size.
+	subq.w	#1,d2			; Set the low-word DBRA countdown.
+	lsr.w	#3,d0			; Divide the low word by eight.
+	addq.w	#2,d0			; Include two extra pointer-table bytes.
+	add.w	d0,a5			; Advance the simulated output cursor.
+	move.l	(sp),a0			; Point to the temporary change-bit table.
+	moveq	#0,d0			; Initialize the previous table byte to zero.
+        moveq 	#7,d1			; Initialize D1; this scan does not use it as a counter.
+Icomp2  cmp.b 	(a0)+,d0		; Compare the next table byte with the previous one.
+        beq.s 	Icomp2a			; Equal: no changed byte is counted.
+	move.b	-1(a0),d0		; Keep the changed table byte.
+        addq.l 	#1,a5			; Count one simulated secondary-data byte.
+Icomp2a dbra	d2,Icomp2		; Scan according to the low-word countdown.
+* Final size (EVEN!)
+	move.l	a5,d2			; Copy the simulated end address.
+	sub.l	a1,d2			; Compute its distance from the scratch-buffer base.
+	addq.l	#3,d2			; Add the source's final size adjustment.
+	and.l	#$FFFFFFFE,d2		; Round the adjusted size down to an even value.
+* Free intermediate memory
+	move.l	(sp)+,a1		; Restore the temporary allocation address.
+	move.l	(sp)+,d0		; Restore its allocation length.
+	move.l	(sp)+,a5		; Restore the AMOS data base.
+	SyCall	MemFree			; Macro: free the temporary change-bit table.
+* Finished!
+	move.l	d2,d0			; Return the estimated byte size.
+	movem.l	(sp)+,d1-d7/a0-a4/a6	; Restore the saved caller registers.
+	rts				; Return to GetSize.
+******* Packing methods
+TSize	dc.w 	1,2,3,4,5,6,7,8,12,16,24,32,48,64,0	; Candidate tile heights; zero terminates the table.
+
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	REAL PACKING!!!
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+	Lib_Def	Pack
+; - - - - - - - - - - - - -
+* Header of the packed bitmap
+	movem.l	d1-d7/a0-a4/a6,-(sp)
+	move.l	a5,-(sp)
+
+* Packed bitmap header
+        move.l 	#BMCode,Pkcode(a1)
+        move.w 	d2,Pkdx(a1)
+        move.w 	d3,Pkdy(a1)
+        move.w 	d4,Pktx(a1)
+        move.w 	d5,Pkty(a1)
+        move.w 	d1,Pktcar(a1)
+	move.w	EcNPlan(a0),Pknplan(a1)
+
+* Reserve intermediate table space
+	move.w	d1,d0
+	mulu	d4,d0
+	mulu	d5,d0
+	mulu	EcNPlan(a0),d0
+	lsr.l	#3,d0
+	addq.l	#2,d0
+	move.l	d0,-(sp)
+	move.l	a0,-(sp)
+	SyCall	MemFast
+	move.l	a0,d0
+	move.l	(sp)+,a0
+	Rbeq	L_JOOfMem
+	move.l	d0,a6
+	move.l	d0,-(sp)
+
+* Prepare registers
+; A0 is the source screen, A1 the packed-bitmap base, A2 the selected
+; bitplane-pointer table and A6 the previously allocated change-bit table.
+        move.l	a2,a4        		;a4--> picture address; A4 walks the bitplane-pointer table.
+        lea 	PkDatas1(a1),a5        	;a5--> main datas; point to the output's main data.
+	move.w	EcTLigne(a0),d7		; Load bytes per source bitplane row.
+	move.w	d7,d5			; Copy the row stride into D5.W.
+	mulu	d1,d5			;d5--> SY line of square; stride between tile rows.
+        move.w 	Pkdy(a1),d3		; Load the saved starting Y line.
+        mulu 	d7,d3			; Convert Y to a byte offset.
+        move.w 	Pkdx(a1),d0		; Load the saved starting X byte offset.
+	ext.l	d0			; Sign-extend the X word.
+	add.l	d0,d3			; Add X to the source offset.
+	move.w	EcNPlan(a0),-(sp)	; Save the number of bitplanes to process.
+
+* Main packing
+; A changed byte is appended to the main data and its change bit is set;
+; an unchanged byte is represented by a clear bit and reuses the previous byte.
+; Unlike PacSize, this path clears the first change-table byte explicitly.
+        moveq 	#7,d1  		        * Bit pointer; start with bit 7.
+	moveq	#0,d0			; Initialize the previous source byte to zero.
+        clr.b 	(a5)              	* First byte to zero; seed the main data.
+        clr.b 	(a6)			; Clear the first change-table byte.
+plan:   move.l 	(a4)+,a3		; Load the next bitplane address.
+	add.l	d3,a3			; Apply the source rectangle offset.
+        move.w 	Pkty(a1),d6		; Load the tile-row count.
+	subq.w	#1,d6			; Convert it to a DBRA countdown.
+ligne:  move.l 	a3,a2			; Start at the current tile row.
+	move.w	Pktx(a1),d4		; Load the width in byte columns.
+	subq.w	#1,d4			; Convert it to a DBRA countdown.
+carre:  move.l 	a2,a0			; Start this tile column.
+        move.w 	Pktcar(a1),d2		; Load the tile height.
+	subq.w	#1,d2			; Convert it to a DBRA countdown.
+oct0: 	cmp.b 	(a0),d0         	* Compactage d'un carre / Packing a tile: compare with the previous byte.
+        beq.s 	oct1			; Equal: retain the previous byte.
+	move.b	(a0),d0			; Keep the changed byte for subsequent comparisons.
+        addq.l 	#1,a5			; Advance to the next main-data byte.
+        move.b 	d0,(a5)			; Write the changed byte.
+        bset 	d1,(a6)			; Mark its position in the change table.
+oct1:   dbra 	d1,oct2			; Advance the bit countdown.
+        moveq 	#7,d1			; Restart at bit 7.
+        addq.l 	#1,a6			; Advance to the next change-table byte.
+        clr.b 	(a6)			; Clear that new byte.
+oct2:   add.w 	d7,a0			; Advance one row using a sign-extended word stride.
+        dbra 	d2,oct0			; Continue through the tile height.
+        addq.l	#1,a2			* Carre suivant en X / Next tile column in X.
+        dbra 	d4,carre		; Continue across the tile row.
+	add.l	d5,a3			* Ligne suivante / Next tile row.
+        dbra 	d6,ligne		; Continue through the rectangle.
+	subq.w	#1,(sp)			* Plan couleur suivant / Count down to the next colour plane.
+	bne.s	plan			; Process another bitplane if nonzero.
+	addq.l	#2,sp			; Discard the plane counter.
+	addq.l	#1,a5			; Advance past the last main-data byte.
+
+; Packing of first pointers table
+; A1 is the packed-bitmap base; A5 follows its main data. The stack holds the
+; temporary change-table address followed by its allocation length.
+; Pack the change-table bytes as a second data stream plus a second bit table.
+; The scan uses the allocated length, including extra bytes not explicitly
+; initialized by the preceding loop. DBRA uses only the low-word countdown.
+	move.l	a5,d0			; Copy the end of the main data.
+	sub.l	a1,d0			; Compute the offset from the packed-bitmap base.
+	move.l	d0,PkPoint2(a1)		; Save the second bit-table offset in the header.
+	move.l	a5,a6			; A6 writes the second bit table.
+	move.l	4(sp),d0		; Load the temporary table's allocation length.
+	move.l	d0,d2			; Copy the length for the scan countdown.
+	subq.w	#1,d2			; Set the low-word DBRA countdown.
+	lsr.w	#3,d0			; Divide the low word by eight.
+	addq.w	#2,d0			; Include two extra second-table bytes.
+	add.w	d0,a5			; Advance A5 past the second bit-table area.
+	move.l	a5,d0			; Copy the second data-stream start.
+	sub.l	a1,d0			; Compute the offset from the packed-bitmap base.
+	move.l	d0,PkDatas2(a1)		; Save the second data-stream offset in the header.
+	move.l	(sp),a0			; Point to the temporary change table.
+	moveq	#0,d0			; Initialize the previous table byte to zero.
+        moveq 	#7,d1			; Start the second-table bit cursor at bit 7.
+        clr.b 	(a5)			; Seed the second data stream with zero.
+        clr.b 	(a6)			; Clear the first second-table byte.
+comp2:  cmp.b 	(a0)+,d0		; Compare the next temporary byte with the previous one.
+        beq.s 	comp2a			; Equal: retain the previous byte.
+	move.b	-1(a0),d0		; Keep the changed temporary byte.
+        addq.l 	#1,a5			; Advance to the next secondary-data byte.
+        move.b 	d0,(a5)			; Write the changed byte.
+        bset 	d1,(a6)			; Mark its position in the second bit table.
+comp2a: dbra 	d1,comp2b		; Advance the bit countdown.
+        moveq 	#7,d1			; Restart at bit 7.
+        addq.l 	#1,a6			; Advance to the next second-table byte.
+        clr.b 	(a6)			; Clear that new byte.
+comp2b: dbra	d2,comp2		; Continue for the low-word-controlled scan count.
+
+* Free intermediate memory
+	move.l	(sp)+,a1		; Restore the temporary change-table address.
+	move.l	(sp)+,d0		; Restore its allocation length in bytes.
+	move.l	(sp)+,a5		; Restore the AMOS data base for the system call.
+	SyCall	MemFree			; Macro: free the temporary table through the system vector.
+	movem.l	(sp)+,d1-d7/a0-a4/a6	; Restore the registers saved on entry to Pack.
+	rts				; Return to the PACK or SPACK caller.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	JUMP TO ERROR MESSAGES
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; These stubs select standard AMOS runtime errors by number.
+; The English messages are listed in +Editor_Config.s.
+	Lib_Def	JFoncall		; Macro: define the illegal-function-call error stub.
+; - - - - - - - - - - - - -
+	moveq	#23,d0			; Select "Illegal function call".
+	Rjmp	L_Error			; Macro: transfer to standard runtime error handling.
+; - - - - - - - - - - - - -
+	Lib_Def	JScnop			; Macro: define the screen-not-opened error stub.
+; - - - - - - - - - - - - -
+	moveq	#47,d0			; Select "Screen not opened".
+	Rjmp	L_Error			; Macro: transfer to standard runtime error handling.
+; - - - - - - - - - - - - -
+	Lib_Def	JOOfMem			; Macro: define the out-of-memory error stub.
+; - - - - - - - - - - - - -
+	moveq	#24,d0			; Select "Out of memory".
+	Rjmp	L_Error			; Macro: transfer to standard runtime error handling.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	ERROR HANDLING
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; These stubs select zero-based messages in the extension's ErrMes table.
+	Lib_Def	NoPac			; Macro: define the packed-bitmap error stub.
+; - - - - - - - - - - - - -
+	moveq	#0,d0			; Select "Not a packed bitmap".
+	Rbra	L_Custom		; Macro: branch to extension error handling.
+; - - - - - - - - - - - - -
+	Lib_Def	NoScr			; Macro: define the packed-screen error stub.
+; - - - - - - - - - - - - -
+	moveq	#1,d0			; Select "Not a packed screen".
+	Rbra	L_Custom		; Macro: branch to extension error handling.
+
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 	ERRORS: First routine
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; D0 supplies a zero-based message index; NoPac and NoScr pass 0 and 1.
+; ErrorExt may redirect the error through TRAP or ON ERROR when permitted.
+	Lib_Def	Custom			; Macro: define the extension error entry.
+; - - - - - - - - - - - - -
+	lea	ErrMes(pc),a0		; Point to this extension's message table.
+	moveq	#0,d1			; Set the threshold to allow error redirection.
+	moveq	#ExtNb,d2		; Pass zero-based extension index 1.
+	moveq	#0,d3			; Select the supplied table in the compiled runtime.
+	Rjmp	L_ErrorExt		; Macro: transfer to the shared error handler.
+ErrMes	dc.b 	"Not a packed bitmap",0	; Message 0, terminated by a zero byte.
+	dc.b 	"Not a packed screen",0	; Message 1, terminated by a zero byte.
+	even				; Align the following code to a word boundary.
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	ERRORS: Second routine
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; D0 and A0 are supplied by the caller: index and zero-terminated message
+; table respectively. No local call to Custom2 appears in this source.
+; Neither handler checks the index against the supplied table's length.
+	Lib_Def	Custom2			; Macro: define the caller-table error entry.
+; - - - - - - - - - - - - -
+	moveq	#0,d1			; Set the threshold to allow error redirection.
+	moveq	#ExtNb,d2		; Pass zero-based extension index 1.
+	moveq	#0,d3			; Select the supplied table in the compiled runtime.
+	Rjmp	L_ErrorExt		; Macro: transfer using the caller's D0 and A0.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 	Finish the library
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+	Lib_End				; Macro: define the terminating numbered label.
+; - - - - - - - - - - - - -
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 	TITLE OF THE EXTENSION
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+C_Title		dc.b 	"AMOSPro Picture Compactor V "	; Human-readable title prefix.
+		Version				; Macro: emit the version string and its NUL.
+		dc.b	0,"$VER: "		; Additional NUL and version-tag prefix.
+		Version				; Macro: emit the version string and its NUL.
+		dc.b	0			; Additional NUL byte.
+		Even				; Align to an even address.
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;		END OF THE EXTENSION
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+C_End		dc.w	0			; End label used by the section-length header.
+		even				; Align the end of the extension.

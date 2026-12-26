@@ -1,0 +1,1639 @@
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; AMOSPro Internal Library functions on the 22-07-2024 19:53:51
+;
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; Generated index definitions, not routine bodies or Amiga OS LVO offsets.
+; The Windows build's c\Make_Labels.py reads Lib_Def/Lib_Int in +ILib.s
+; to generate this section and the Lib_Int index/address list used by
+; Library_Patch. The timestamp identifies the generated copy, not a version.
+; JJsr and related macros use these numbers to select main-library entries.
+; +ILib.s provides the entry order and distinguishes reserved loader slots
+; from Lib_Int targets. The reference's historical generated +lequ.s has
+; the same indices in this selected range.
+;
+; Repeated SET names below denote separate declaration positions, but the
+; symbol name alone does not uniquely identify them. The Windows build's
+; LIST.txt shows L_Prg_SetBanks references encoded as 52; other assemblers
+; and the emitted internal jump list require separate verification.
+L_Init:			set	0	; Main-library initialization entry.
+L_Edit_Load:		set	1	; Load/link the editor.
+L_Edit_Free:		set	2	; Release the editor segment.
+L_Mon_Load:		set	3	; Load/link the monitor and its resource bank.
+L_Mon_Free:		set	4	; Release the monitor and its banks.
+L_Mon_Start:		set	5	; Anchor immediately before monitor entry slots.
+L_Mon_In_Editor:	set	6	; Enter the monitor from the editor.
+L_Mon_In_Program:	set	7	; Enter the monitor from a program.
+L_Mon_MonitorChr:	set	8	; Monitor character hook.
+L_Mon_Free2:		set	9	; Reserved monitor slot.
+L_Mon_Free3:		set	10	; Reserved monitor slot.
+L_Ed_Start:		set	11	; Anchor immediately before editor entry slots.
+L_Ed_Cold:		set	12	; Initialize the editor.
+L_Ed_Title:		set	13	; Editor title-screen path.
+L_Ed_End:		set	14	; Editor shutdown path.
+L_Ed_Loop:		set	15	; Editor main loop.
+L_Ed_ErrRun:		set	16	; Editor return after a program error.
+L_Ed_CloseEditor:	set	17	; Close-editor path.
+L_Ed_KillEditor:	set	18	; Terminate-editor path.
+L_Ed_ZapFonction:	set	19	; Editor function-call interface.
+L_Ed_ZapIn:		set	20	; Editor remote-control input interface.
+L_Ed_RunDirect:		set	21	; Run a direct-mode line.
+L_Tokenise:		set	22	; Tokenize a source line.
+L_Detok:		set	23	; Detokenize source.
+L_Mon_Detok:		set	24	; Monitor-specific detokenization entry.
+L_TInst:		set	25	; Advance over token-specific data.
+L_Ed_Free1:		set	26	; Reserved editor position; name repeated at 29.
+L_Ed_Free2:		set	27	; Reserved editor position; name repeated at 30.
+L_Ed_Free3:		set	28	; Reserved editor position.
+L_Ed_Free1:		set	29	; Second reserved position with this SET name.
+L_Ed_Free2:		set	30	; Second reserved position with this SET name.
+L_Tk_FindA:		set	31	; Find the source line containing an address.
+L_Tk_EditL:		set	32	; Test whether a line is editable.
+L_Tk_FindL:		set	33	; Find a source line by number.
+L_Tk_FindN:		set	34	; Advance to the next source line.
+L_Tk_SizeL:		set	35	; Get a source line's encoded size.
+L_Prg_RunIt:		set	36	; Run a program.
+L_Prg_TestIt:		set	37	; Test a program.
+L_Prg_Save:		set	38	; Save program source and banks.
+L_Prg_Load:		set	39	; Load a program.
+L_Prg_New:		set	40	; Reset a program.
+L_Prg_NewStructure:	set	41	; Allocate a program structure and text buffer.
+L_Prg_DelStructure:	set	42	; Remove a program structure.
+L_Prg_AccAdr:		set	43	; Find a program structure by name.
+L_Prg_DejaRunned:	set	44	; Test whether a program is already running.
+L_Prg_DataLoad:		set	45	; Restore saved interpreter data.
+L_Prg_DataSave:		set	46	; Save interpreter data.
+L_Prg_DataNew:		set	47	; Initialize data for another program context.
+L_Prg_CptLines:		set	48	; Count source lines.
+L_Prg_ChgTTexte:	set	49	; Replace the program text buffer.
+L_Prg_SetBanks:		set	50	; Select a program's bank, dialog and source references.
+L_Prg_ReSetBanks:	set	51	; Select the running program's references.
+L_Prg_SetBanks:		set	52	; Repeated SET name; separate declaration position.
+; Verification and program-context helpers from +Verif.s.
+L_Prg_Pull:		set	53	; Restore the previous program context.
+L_ClearVar:		set	54	; Clear variables and associated resources.
+L_PTest:		set	55	; Prepare and verify a program.
+L_SsTest:		set	56	; Run a verification pass.
+L_ResVNom:		set	57	; Reserve variable-name storage.
+L_ResDir:		set	58	; Reserve direct-mode variable storage.
+L_ResVarBuf:		set	59	; Reserve the variable buffer.
+L_VerDirect:		set	60	; Verify direct-mode input.
+L_Stack_Reserve:	set	61	; Reserve interpreter stack storage.
+L_Includes_Clear:	set	62	; Clear include records.
+L_Includes_Adr:		set	63	; Locate an include record.
+L_Equ_Free:		set	64	; Free equate-related storage.
+; Internal +B.s targets, except Sys_GetPath, which is a compiler slot.
+L_RamFast:		set	65	; Allocate cleared public memory.
+L_RamFast2:		set	66	; Allocate public memory without requesting clearing.
+L_RamChip:		set	67	; Allocate cleared public chip memory.
+L_RamChip2:		set	68	; Allocate public chip memory without requesting clearing.
+L_RamFree:		set	69	; Release allocated memory.
+L_ResTempBuffer:	set	70	; Manage the temporary buffer.
+L_Math_Close:		set	71	; Close opened math libraries.
+L_Sys_WaitMul:		set	72	; Run cyclic checks and wait for a vertical blank.
+L_Def_GetMessage:	set	73	; Look up a default message.
+L_Sys_GetMessage:	set	74	; Look up a system message.
+L_GetMessage:		set	75	; Shared message lookup.
+L_Sys_AddPath:		set	76	; Add the system path where needed.
+L_Sys_GetPath:		set	77	; Compiler-specific Lib_Def slot, not a +B.s Lib_Int target.
+L_Sys_UnCode:		set	78	; Decode stored data.
+L_MemMaximum:		set	79	; Attempt to recover memory.
+L_MemDelBanks:		set	80	; Ask for confirmation before deleting program banks.
+L_TheEnd:		set	81	; General exit path.
+L_UserReg:		set	82	; Registration text data address, not a routine.
+L_VersionN:		set	83	; Version text data address, not a routine.
+L_BugBug:		set	84	; Debug helper.
+L_PreBug:		set	85	; Conditional entry to the debug helper.
+L_Sys_ClearCache:	set	86	; Clear CPU caches on supported Exec versions.
+L_WOption:		set	87	; Apply the startup AMOS-screen-front request.
+L_ReCop:		set	88	; Wait for vertical blank and force Copper recalculation.
+L_Lst.ChipNew:		set	89	; Create and link an element in cleared chip memory.
+L_Lst.New:		set	90	; Create and link an element in cleared public memory.
+L_Lst.Cree:		set	91	; Create and link an element using supplied memory flags.
+L_Lst.DelAll:		set	92	; Unlink and free all elements in a list.
+L_Lst.Del:		set	93	; Unlink and free a selected element.
+L_Lst.Insert:		set	94	; Insert an existing element at the head of a list.
+L_Lst.Remove:		set	95	; Unlink an element without freeing it.
+L_Bnk.PrevProgram:	set	96	; Select a previous or distinct edited program's banks.
+L_Bnk.CurProgram:	set	97	; Select the running program's bank-list head.
+L_AskDir:		set	98	; Obtain the current directory path.
+L_AskDir2:		set	99	; Build a directory path from a lock.
+; Compiler-specific Lib_Def positions reserve indices here. Their corresponding
+; Lib_Cmp entries in compiler/+CLib.s provide the behaviors described below.
+L_Tokenisation:		set	100	; Compiler tokenization entry.
+L_Testing:		set	101	; Compiler program-testing entry.
+L_CValRout:		set	102	; Numeric-text conversion helper used by VAL and INPUT.
+L_CmpInit1:		set	103	; Compiled-program initialization, stage 1.
+L_CmpInit2:		set	104	; Compiled-program initialization, stage 2.
+L_AMOSInit:		set	105	; Save context and initialize compiled-program state.
+L_CmpDbMode:		set	106	; Install the debug error-message return hook.
+L_CmpLineCLI:		set	107	; Format a debug line number for CLI output.
+L_CmpLineSER:		set	108	; Format a debug line number for the AMOS-screen output entry.
+; CmpPrintSER has no active body before the next compiler entry in the traced
+; source; the result of that output path requires build-specific verification.
+L_CmpPrintCLI:		set	109	; Write a length-delimited buffer to CLI output.
+L_CmpPrintSER:		set	110	; AMOS-screen output slot; active body not established above.
+L_CmpEffVarBuf:		set	111	; Release the compiled-program variable buffer.
+L_CmpLibrariesInit:	set	112	; Mark and initialize an extension.
+L_CmpLibrariesStop:	set	113	; Stop eligible extensions in reverse slot order.
+L_CmpEndRoutines:	set	114	; Reserved compiler slot; no Lib_Cmp body found in +CLib.s.
+L_CmpLibClose:		set	115	; Close opened math libraries.
+L_CmpClearVar:		set	116	; Clear compiled-program variable state.
+; Compiler operator positions: +CLib.s supplies the traced Lib_Cmp bodies.
+L_PlusF:		set	117	; Floating-point addition.
+L_PlusC:		set	118	; Concatenate byte strings.
+L_MoinsF:		set	119	; Floating-point subtraction.
+L_MoinsC:		set	120	; Repeatedly remove matches of the right byte string.
+L_MultE:		set	121	; Integer multiplication.
+L_MultF:		set	122	; Floating-point multiplication.
+L_DiviseE:		set	123	; Integer division.
+L_DiviseF:		set	124	; Floating-point division.
+L_Puissance:		set	125	; Floating-point power operation.
+L_Modulo:		set	126	; Integer remainder; traced edge cases need runtime verification.
+L_Chaine_Compare:	set	127	; Compare byte strings lexicographically.
+; The following positions have interpreter implementations in +ILib.s.
+L_DefRun1:		set	128	; First stage of the default graphics reset.
+L_DefRun2:		set	129	; Second stage of the default graphics reset.
+L_DefRunAcc:		set	130	; Partial reset for accessory/PRUN execution.
+L_DefRunExtensions:	set	131	; Dispatch extension screen-reset callbacks.
+L_SetChrPatch:		set	132	; Select the interpreter instruction-dispatch patch.
+L_Pos_IRet:		set	133	; Data: word offset to the interpreter instruction return point.
+L_New_ChrGet:		set	134	; Initialize and start interpreter execution.
+L_InEnd:		set	135	; Transfer END/end-of-source to the shared exit path.
+L_InExtCall:		set	136	; Dispatch an extension instruction.
+L_FnExtCall:		set	137	; Dispatch an extension function.
+L_Open_MathLibraries:	set	138	; Select math routines and open required libraries.
+L_Parameters:		set	139	; Data: interpreter parameter-collector offset table.
+L_Test_PaSaut:		set	140	; Run the normal test with selected jumps suppressed.
+L_Test_Normal:		set	141	; Run the forced test only when its trigger is set.
+L_Test_Force:		set	142	; Perform the interpreter's forced update/event test.
+L_GoMenu:		set	143	; Dispatch an eligible ON MENU target.
+L_OnBreakGo:		set	144	; Dispatch an eligible ON BREAK procedure.
+L_EveJump:		set	145	; Dispatch an eligible EVERY target.
+; These entries pass their indicated runtime error codes to RunErr.
+; Messages below describe the default resource, which can differ.
+L_RIllDir:		set	146	; 17: illegal direct-mode use.
+L_OOfData:		set	147	; 33: no more DATA.
+L_OOfBuf:		set	148	; 11: default says variable space; source says buffer space.
+L_InpTL:		set	149	; 99: input too long.
+L_EProErr:		set	150	; 8: error procedure must end with RESUME.
+L_ResLNo:		set	151	; 6: RESUME label is not defined.
+L_NoOnErr:		set	152	; 5: required ON ERROR PROC is missing.
+L_ResPLab:		set	153	; 4: cannot RESUME to a label.
+L_NoResume:		set	154	; 3: error was not resumed.
+L_NoErr:		set	155	; 7: RESUME without an active error.
+L_OofStack:		set	156	; 13: out of stack space.
+L_NonDim:		set	157	; 27: array has not been dimensioned.
+L_AlrDim:		set	158	; 28: array was already dimensioned.
+L_DByZero:		set	159	; 20: division by zero.
+L_OverFlow:		set	160	; 29: overflow.
+L_RetGsb:		set	161	; 1: RETURN without GOSUB.
+L_PopGsb:		set	162	; 2: POP without GOSUB.
+L_Error:		set	163	; Enter normal/core runtime error handling.
+L_ErrorExt:		set	164	; Enter shared error handling with caller-supplied context.
+; Start_Type and End_Type mark the AMOS/CLI entry range. CLI declarations
+; in this range have no separate local instruction bodies in +ILib.s;
+; compiler-side behavior must be checked separately.
+L_Start_Type:		set	165	; Start boundary for the AMOS/CLI entries.
+L_InAPCmp:		set	166	; Call an embedded compiled Amiga procedure.
+L_InAPCmpCLI:		set	167	; Compiled-procedure CLI slot.
+L_InRun0:		set	168	; RUN without a filename from direct mode.
+L_InRun0CLI:		set	169	; RUN without a filename: CLI slot.
+L_InRun1:		set	170	; RUN a named program.
+L_InRun1CLI:		set	171	; Named RUN: CLI slot.
+L_InPRun:		set	172	; Run or load a named program through PRUN.
+L_InPRunCLI:		set	173	; PRUN: CLI slot.
+L_InAskEditor1:		set	174	; ASK EDITOR with one argument.
+L_InAskEditor1CLI:	set	175	; One-argument ASK EDITOR: CLI slot.
+L_InAskEditor2:		set	176	; ASK EDITOR with two arguments.
+L_InAskEditor2CLI:	set	177	; Two-argument ASK EDITOR: CLI slot.
+L_InAskEditor3:		set	178	; Shared ASK EDITOR entry with three arguments.
+L_InAskEditor3CLI:	set	179	; Three-argument ASK EDITOR: CLI slot.
+L_InCallEditor1:	set	180	; CALL EDITOR with one argument.
+L_InCallEditor1CLI:	set	181	; One-argument CALL EDITOR: CLI slot.
+L_InCallEditor2:	set	182	; CALL EDITOR with two arguments.
+L_InCallEditor2CLI:	set	183	; Two-argument CALL EDITOR: CLI slot.
+L_InCallEditor3:	set	184	; Shared CALL EDITOR entry with three arguments.
+L_InCallEditor3CLI:	set	185	; Three-argument CALL EDITOR: CLI slot.
+; These two SET names also occur at 96 and 97. The Windows build's LIST.txt
+; shows references encoded as 186 and 188 respectively; other assemblers
+; and the resulting internal jump-list entries require separate verification.
+L_Bnk.PrevProgram:	set	186	; Select an eligible previous or edited program's banks.
+L_Bnk.PrevProgramCLI:	set	187	; Previous-program bank selection: CLI slot.
+L_Bnk.CurProgram:	set	188	; Select the running program's bank-list head.
+L_Bnk.CurProgramCLI:	set	189	; Current-program bank selection: CLI slot.
+L_FnPrgUnder:		set	190	; Return the PRG UNDER state.
+L_FnPrgUnderCLI:	set	191	; PRG UNDER: CLI slot.
+L_InCloseEditor:		set	192	; CLOSE EDITOR internal target in +B.s.
+L_InCloseEditorCLI:	set	193	; CLOSE EDITOR: CLI slot.
+L_InKillEditor:		set	194	; KILL EDITOR internal target in +B.s.
+L_InKillEditorCLI:	set	195	; KILL EDITOR: CLI slot.
+L_InMonitor:		set	196	; Monitor entry's internal target in +B.s.
+L_InMonitorCLI:		set	197	; Monitor entry: CLI slot.
+L_End_Type:		set	198	; End boundary for the AMOS/CLI entries.
+L_RunName:		set	199	; No separate local body; compiler has a RunName entry.
+L_Ed_Par:		set	200	; Prepare optional editor text and pop numeric arguments.
+L_ZapReturn:		set	201	; Store editor remote-control results in PARAM/PARAM$.
+L_FnPrgState:		set	202	; Return the signed stored program-state word.
+L_GetInstruction:	set	203	; No separate local body; compiler has an entry.
+L_GetInstruction2:	set	204	; No separate local body; compiler has an entry.
+L_InRem:		set	205	; Skip a tokenized REM or apostrophe comment.
+L_InSetBuffer:		set	206	; Shared SET BUFFER/STACK runtime entry; returns locally.
+L_InLab:		set	207	; Skip a tokenized label payload.
+L_InSystem:		set	208	; Enter shared handling with SYSTEM control code 1002.
+L_InEdit:		set	209	; Enter shared handling with EDIT control code 1000.
+L_InDirect:		set	210	; Enter shared handling with DIRECT control code 1001.
+L_InBreakOn:		set	211	; Enable normal break handling and clear ON BREAK target.
+L_InBreakOff:		set	212	; Disable the normal break-stop mask.
+L_InOnBreak:		set	213	; Install an ON BREAK procedure target.
+L_InOnError:		set	214	; Clear or install the ON ERROR target.
+L_InOnErrorGoto:	set	215	; GOTO slot without a separate local body.
+L_InOnErrorProc:	set	216	; PROC slot without a separate local body.
+L_InResumeLabel:	set	217	; Handle RESUME LABEL, with or without a target.
+L_InResumeLabel1:	set	218	; Bare RESUME LABEL path.
+L_InResume:		set	219	; Handle RESUME, optionally with a target.
+L_InResume1:		set	220	; RESUME slot without a separate local body.
+L_InResumeNext:		set	221	; Resume at the next instruction boundary.
+L_InTrap:		set	222	; Arm TRAP for the following instruction position.
+L_FnErrTrap:		set	223	; Return the stored ERRTRAP word.
+L_InEveryGosub:		set	224	; EVERY GOSUB slot; no separate local body.
+L_InEveryProc:		set	225	; EVERY PROC slot; no separate local body.
+L_InEvery:		set	226	; Configure and enable an EVERY target and interval.
+L_InEveryOff:		set	227	; Disable EVERY dispatch without resetting its state.
+L_InEveryOn:		set	228	; Enable EVERY checks without resetting its state.
+L_InFor:		set	229	; Initialize a FOR loop and its frame.
+L_InNext:		set	230	; Advance or finish a FOR loop.
+L_InNextF:		set	231	; Floating-point NEXT slot; no separate local body.
+L_InNextD:		set	232	; Double-precision NEXT slot; no separate local body.
+L_InRepeat:		set	233	; Set up a REPEAT loop frame.
+L_InUntil:		set	234	; Evaluate UNTIL and continue or finish REPEAT.
+L_InWhile:		set	235	; Evaluate WHILE and enter or skip its loop.
+L_InWend:		set	236	; Return from WEND to its WHILE condition.
+L_InDo:			set	237	; Set up a DO loop frame.
+L_InLoop:		set	238	; Continue a DO/LOOP loop.
+L_InExit:		set	239	; Apply the verified loop-exit adjustments.
+L_InExitIf:		set	240	; Exit the loop when the condition is nonzero.
+L_InIf:			set	241	; Evaluate IF and follow its patched branch.
+L_InElseIf:		set	242	; Enter the ELSE branch-skipping machinery.
+L_InElse:		set	243	; Follow the patched ELSE branch chain.
+L_FnElse:		set	244	; Return the omitted-value marker as an integer.
+L_InGosub:		set	245	; Resolve a target and enter GOSUB.
+L_InReturn:		set	246	; Return using a GOSUB frame.
+L_InPop:		set	247	; Discard a GOSUB frame.
+; These six procedure-related positions have no separate local bodies in
+; the interpreter declarations; do not infer compiler implementations here.
+L_DProc1:		set	248	; Reserved procedure-related position.
+L_DProc2F:		set	249	; Reserved procedure-related position.
+L_DProc2D:		set	250	; Reserved procedure-related position.
+L_FProc:		set	251	; Reserved procedure-related position.
+L_PrgInF:		set	252	; Reserved procedure-related position.
+L_PrgInD:		set	253	; Reserved procedure-related position.
+L_InProcedure:		set	254	; Skip a procedure definition during ordinary execution.
+L_InProc:		set	255	; Skip the procedure-name token and enter CallProc.
+L_CallProc:		set	256	; Resolve and set up a procedure call.
+L_InEndProc:		set	257	; End a procedure, optionally storing a result.
+L_InPopProc:		set	258	; POP PROC, optionally storing a result.
+L_PopP:			set	259	; Unwind and restore a procedure frame.
+L_Goto2:		set	260	; Resolve an internal GOTO table offset.
+L_InGoto:		set	261	; Resolve a GOTO target and reconcile loop frames.
+L_InOn:			set	262	; Select an ON GOTO, GOSUB or PROC target.
+L_GetLabelE:		set	263	; Label-lookup position; no separate local body.
+L_GetLabelA:		set	264	; Label-lookup position; no separate local body.
+L_GetLabel:		set	265	; Resolve a label, procedure or expression target.
+L_Finie:		set	266	; Test whether the next token ends an instruction.
+; L_TInst is also defined at index 25 for an editor entry. This second SET
+; names the interpreter helper; duplicate-name resolution is build-specific.
+L_TInst:		set	267	; Advance over token-specific payload.
+L_L_OpeNul:		set	268	; Return the omitted-value marker as an integer.
+L_Fn_New_Evalue:	set	269	; Skip one token word and enter expression evaluation.
+L_New_Evalue:		set	270	; Evaluate an expression.
+L_InNull:		set	271	; Empty instruction; return without local work.
+L_FnNull:		set	272	; Return the omitted marker and leave the token for the caller.
+L_InVar:		set	273	; Assign an expression to a variable or array element.
+L_FnVar:		set	274	; Read a variable or array element.
+L_InDim:		set	275	; Dimension an array.
+L_GetTablo:		set	276	; Evaluate indices and locate an array element.
+L_FnVarPtr:		set	277	; Return a variable or string-data address.
+L_FnArray:		set	278	; Return an array descriptor address after evaluating indices.
+L_FnCEntier:		set	279	; Read an embedded integer constant.
+L_FnCstFl:		set	280	; Read an embedded single-precision constant.
+L_FnCstDFl:		set	281	; Read an embedded double-precision constant.
+L_FnCstCh:		set	282	; Return or copy an embedded string literal.
+L_InShared:		set	283	; Skip the SHARED/GLOBAL variable list at runtime.
+L_InDFn:		set	284	; Store a DEF FN body address.
+L_FnFn:			set	285	; Evaluate a previously defined FN.
+L_InSwap:		set	286	; Exchange two variables, including double values when applicable.
+L_InSwapD:		set	287	; Double SWAP slot; no separate local body.
+L_FnNot:		set	288	; Convert if needed and complement the integer operand.
+L_FnMax:		set	289	; Evaluate and select a MAX argument.
+L_FnMaxS:		set	290	; String MAX slot; no separate local body.
+L_FnMin:		set	291	; Evaluate and select a MIN argument.
+L_FnMinS:		set	292	; String MIN slot; no separate local body.
+L_InInc:		set	293	; Increment a variable's 32-bit value.
+L_InDec:		set	294	; Decrement a variable's 32-bit value.
+L_InAdd2:		set	295	; Add an evaluated value to a variable.
+L_InAdd4:		set	296	; Add with lower/upper wrap bounds.
+L_InSort:		set	297	; Sort array elements.
+L_FnMatch:		set	298	; Search an array using MATCH.
+L_GTablo:		set	299	; Obtain array metadata for SORT and MATCH.
+L_AdSort:		set	300	; Calculate two array element addresses.
+L_CpBis:		set	301	; Compare array elements according to type.
+L_InData:		set	302	; Skip a DATA statement during normal execution.
+L_InRead:		set	303	; Read DATA into variables.
+L_InReadF:		set	304	; Floating-point READ slot; no separate local body.
+L_InReadS:		set	305	; String READ slot; no separate local body.
+L_InRestore:		set	306	; Reset the DATA cursor, optionally to a label.
+L_InRestore1:		set	307	; RESTORE slot; no separate local body.
+L_InField:		set	308	; Define fields for an open file.
+L_InLineInputH:		set	309	; LINE INPUT from a numbered file.
+L_InInputH:		set	310	; INPUT fields from a numbered file.
+L_InInput:		set	311	; INPUT through the AMOS screen.
+L_InLineInput:		set	312	; LINE INPUT through the AMOS screen.
+L_Input:		set	313	; Compiler INPUT slot; no separate local body.
+L_CRet:			set	314	; Compiler return slot; no separate local body.
+L_InPrintH:		set	315	; PRINT to a numbered file.
+L_InLPrint:		set	316	; LPRINT to the printer destination.
+L_InPrint:		set	317	; PRINT through the ordinary screen path.
+; Compiler PRINT/USING positions have no separate interpreter bodies here;
+; their compiler implementations require independent source tracing.
+L_PrintE:		set	318	; Integer-print slot.
+L_PrintF:		set	319	; Floating-point print slot.
+L_PrintS:		set	320	; String-print slot.
+L_PrintX:		set	321	; General print slot.
+L_LPrintX:		set	322	; Printer-output slot.
+L_CRPrint:		set	323	; Print-newline slot.
+L_HPrintS:		set	324	; File string-print slot.
+L_PrtRet:		set	325	; Print-return slot.
+L_PrtVir:		set	326	; Print-comma slot.
+L_HPrintX:		set	327	; File-print slot.
+L_UsingC:		set	328	; Numeric USING slot.
+L_UsingS:		set	329	; String USING slot.
+L_InDefaultPalette:	set	330	; Set the palette used by later screen opens.
+L_InPalette:		set	331	; Change selected current-screen palette entries.
+L_Plt:			set	332	; Parse palette values into a destination buffer.
+L_InFade1:		set	333	; Compiler fade slot; no separate local body.
+L_InFade2:		set	334	; Compiler fade slot; no separate local body.
+L_InFade3:		set	335	; Compiler fade slot; no separate local body.
+L_InFadePal:		set	336	; Palette-fade slot; no separate local body.
+L_InFade:		set	337	; Prepare and start a palette fade.
+L_InPolyline:		set	338	; Draw a sequence of connected lines.
+L_InPolygon:		set	339	; Draw and fill a polygon.
+; The CHANNEL target-specific positions reserve slots without separate
+; interpreter bodies; InChannel handles the target kinds below.
+L_ChannelToSprite:	set	340	; Sprite target slot.
+L_ChannelToBob:		set	341	; BOB target slot.
+L_ChannelToSDisplay:	set	342	; Screen-display target slot.
+L_ChannelToSSize:	set	343	; Screen-size target slot.
+L_ChannelToSOffset:	set	344	; Screen-offset target slot.
+L_ChannelToRainbow:	set	345	; Rainbow target slot.
+L_InChannel:		set	346	; Set an animation channel's target type and number.
+; Bit and rotate entries accept a variable or a direct address. Their *1
+; positions reserve compiler direct-address slots, not separate local bodies.
+L_InBset:		set	347	; Set a selected bit.
+L_InBset1:		set	348	; Direct-address BSET slot.
+L_InBclr:		set	349	; Clear a selected bit.
+L_InBclr1:		set	350	; Direct-address BCLR slot.
+L_InBchg:		set	351	; Toggle a selected bit.
+L_InBchg1:		set	352	; Direct-address BCHG slot.
+L_FnBtst:		set	353	; Test a bit and return an AMOS Boolean.
+L_FnBtst1:		set	354	; Direct-address BTST slot.
+L_InRorB:		set	355	; Rotate an 8-bit value right.
+L_InRorB1:		set	356	; Direct-address byte ROR slot.
+L_InRorW:		set	357	; Rotate a 16-bit value right.
+L_InRorW1:		set	358	; Direct-address word ROR slot.
+L_InRorL:		set	359	; Rotate a 32-bit value right.
+L_InRorL1:		set	360	; Direct-address longword ROR slot.
+L_InRolB:		set	361	; Rotate an 8-bit value left.
+L_InRolB1:		set	362	; Direct-address byte ROL slot.
+L_InRolW:		set	363	; Rotate a 16-bit value left.
+L_InRolW1:		set	364	; Direct-address word ROL slot.
+L_InRolL:		set	365	; Rotate a 32-bit value left.
+L_InRolL1:		set	366	; Direct-address longword ROL slot.
+; Original machine-code and raw-address operations do not select a Windows
+; replacement; their compatibility remains subject to separate discussion.
+L_In_apml_:		set	367	; Call an embedded machine-language procedure.
+L_InCall:		set	368	; Call machine code at an address or bank.
+L_FnEqu:		set	369	; Return a verifier-cached EQU or LVO value.
+L_InStruc:		set	370	; Assign a value through a resolved structure field.
+L_FnStruc:		set	371	; Read an integer through a resolved structure field.
+; InStrucD's traced empty-marker path appears to leave a saved address on the
+; stack; its runtime effects remain unverified. Raw-address support is deferred.
+L_InStrucD:		set	372	; Store a string pointer in a resolved structure field.
+L_FnStrucD:		set	373	; Read a structure string pointer as an AMOS string.
+L_Demande:		set	374	; Request string space, compacting or reporting an error.
+L_DDemande:		set	375	; Select simple retry; out-of-space errors still apply.
+L_Menage:		set	376	; Compact live strings and update their pointers.
+L_InLeft:		set	377	; Assign to a string's LEFT$ portion.
+L_FnLeft:		set	378	; Return a LEFT$ substring.
+L_InRight:		set	379	; Assign to a string's RIGHT$ portion.
+L_FnRight:		set	380	; Return a RIGHT$ substring.
+L_InMid2:		set	381	; Assign to MID$ with a start position.
+L_FnMid2:		set	382	; Return MID$ with a start position.
+L_InMid3:		set	383	; Assign to MID$ with a start position and count.
+L_FnMid3:		set	384	; Return MID$ with a start position and count.
+L_RFnMid:		set	385	; Shared substring construction helper.
+L_RInMid:		set	386	; Resolve and prepare a string for substring assignment.
+L_RInMid2:		set	387	; Evaluate and apply a substring replacement.
+L_FnVal:		set	388	; Convert string contents to a numeric value.
+L_FnResource:		set	389	; Return a selected resource message or system path.
+L_InMenuKey:		set	390	; Configure or clear a menu key.
+; The following menu-key positions have no separate local bodies in +ILib.s.
+L_InMenuKey1:		set	391	; MENU KEY position 1.
+L_InMenuKey2:		set	392	; MENU KEY position 2.
+L_InMenuKey3:		set	393	; MENU KEY position 3.
+L_MnKy:			set	394	; Menu-key helper position.
+L_InOnMenu:		set	395	; Build the ON MENU target table.
+L_InMenu:		set	396	; Define a menu path and its object strings.
+L_InMenu2:		set	397	; Additional MENU$ object slot; no separate local body.
+L_InMenu3:		set	398	; Additional MENU$ object slot; no separate local body.
+L_InMenu4:		set	399	; Additional MENU$ object slot; no separate local body.
+L_InMenuDel:		set	400	; Delete a selected menu entry or clear all menus.
+L_InMenuDel1:		set	401	; MENU DEL path slot; no separate local body.
+L_InSetMenu:		set	402	; Set supplied menu coordinates.
+L_MnDim:		set	403	; Resolve a menu flag or menu path.
+L_MenuProcedure:	set	404	; Resolve and enter a named menu procedure.
+L_ValRout:		set	405	; Shared numeric-text conversion for VAL and INPUT.
+; The following range contains paired single- and double-precision entries
+; used by the original library's precision-dependent swapping mechanism.
+; The traced single format is Amiga FFP; doubles use IEEE double precision.
+; Compiler-only positions without local bodies are identified separately.
+L_Start_FloatSwap:	set	406	; Start marker for the float-swap range.
+L_CmpInitFloat:		set	407	; Compiler single-precision initialization slot.
+L_CmpInitDouble:	set	408	; Compiler double-precision initialization slot.
+L_IntToFl1:		set	409	; Convert the current integer to single precision.
+L_DIntToFl1:		set	410	; Convert the current integer to double precision.
+L_IntToFl2:		set	411	; Convert a stacked integer to single precision.
+L_DIntToFl2:		set	412	; Convert a stacked integer to double precision.
+L_FlToInt1:		set	413	; Convert the current single-precision value to integer.
+L_DFlToInt1:		set	414	; Convert the current double-precision value to integer.
+L_FlToInt2:		set	415	; Convert a stacked single-precision value to integer.
+L_DFlToInt2:		set	416	; Convert a stacked double-precision value to integer.
+L_Math_Fonction:	set	417	; Dispatch a single-precision transcendental function.
+L_DMath_Fonction:	set	418	; Dispatch a double-precision transcendental function.
+L_Float_Compare:	set	419	; Compare single-precision operands.
+L_DFloat_Compare:	set	420	; Compare double-precision operands.
+L_Float_Operation:	set	421	; Dispatch a single-precision basic operation.
+L_DFloat_Operation:	set	422	; Dispatch a double-precision basic operation.
+L_Float_Test:		set	423	; Test a single-precision value against zero.
+L_Float_TestF:		set	424	; Test a double-precision value against zero.
+L_Math_Operation:	set	425	; Dispatch a two-operand single-precision math operation.
+L_DMath_Operation:	set	426	; Dispatch a two-operand double-precision math operation.
+L_Float_Fonction:	set	427	; Dispatch a unary single-precision basic-math function.
+L_DFloat_Fonction:	set	428	; Dispatch a unary double-precision basic-math function.
+L_FlPos:		set	429	; Reject a single-precision value with its sign bit set.
+L_FlPosD:		set	430	; Reject a double-precision value with its sign bit set.
+L_AAngle:		set	431	; Call a single-precision angle function and apply angle mode.
+L_AAngleD:		set	432	; Call a double-precision angle function and apply angle mode.
+L_FFAngle:		set	433	; Convert a single-precision input angle when enabled.
+L_FAngleD:		set	434	; Convert a double-precision input angle when enabled.
+L_FnParamF:		set	435	; Return the single-precision PARAM value.
+L_FnParamD:		set	436	; Return the double-precision PARAM value.
+L_Ascii2Float:		set	437	; Convert text to a single-precision value.
+L_Ascii2FloatD:		set	438	; Convert text to a double-precision value.
+L_Float2Ascii:		set	439	; Format a single-precision value as text.
+L_Float2AsciiD:		set	440	; Format a double-precision value as text.
+L_FnMaxF:		set	441	; Compiler single-precision MAX slot.
+L_FnMaxD:		set	442	; Compiler double-precision MAX slot.
+L_FnMinF:		set	443	; Compiler single-precision MIN slot.
+L_FnMinD:		set	444	; Compiler double-precision MIN slot.
+L_End_FloatSwap:	set	445	; End marker for the float-swap range.
+; Main library
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+L_MainLibrary:		set	500	; Marks the start of the main library's indexed entries.
+L_FnErrn:		set	501	; Return the last recorded error number.
+L_FnErrD:		set	502	; Look up an error number's message as a string.
+L_FnSgn:		set	503	; Return the sign of an integer.
+L_FnSgnF:		set	504	; Return the sign of a floating-point value.
+L_FnStrE:		set	505	; Format an integer as an AMOS string.
+L_FnStrF:		set	506	; Format a floating-point value as an AMOS string.
+L_FnAbs:		set	507	; Return the integer absolute value.
+L_FnAbsF:		set	508	; Dispatch floating-point absolute value.
+L_FnInt:		set	509	; Return an integer argument unchanged.
+L_FnIntF:		set	510	; Dispatch floating-point floor.
+L_FnTan:		set	511	; Dispatch tangent.
+L_FnSqr:		set	512	; Check the sign and dispatch square root.
+L_FnLog:		set	513	; Check the sign and dispatch base-10 logarithm.
+L_FnLn:			set	514	; Check the sign and dispatch natural logarithm.
+L_FnExp:		set	515	; Dispatch the exponential function.
+L_FnSin:		set	516	; Dispatch sine.
+L_FnCos:		set	517	; Dispatch cosine.
+L_FnASin:		set	518	; Compute inverse sine in the active angle mode.
+L_FnACos:		set	519	; Compute inverse cosine in the active angle mode.
+L_FnATan:		set	520	; Compute inverse tangent in the active angle mode.
+L_FnHSin:		set	521	; Dispatch hyperbolic sine.
+L_FnHCos:		set	522	; Dispatch hyperbolic cosine.
+L_FnHTan:		set	523	; Dispatch hyperbolic tangent.
+L_InRadian:		set	524	; Select radians for angle handling.
+L_InDegree:		set	525	; Select degrees for angle handling.
+L_InFix:		set	526	; Configure floating-point output formatting.
+; RND(0) returns the cached value; a nonzero bound advances the generator.
+; Nonzero bounds read an Amiga timing register; only positive bounds mix it in.
+L_FnRnd:		set	527	; Generate or return a cached random value.
+L_Mulu32:		set	528	; Multiply two 32-bit values, retaining the low 32 bits.
+L_InRandom:		set	529	; Set the random generator seed.
+L_InTimer:		set	530	; Set the TIMER count in 1/50-second units.
+L_FnTimer:		set	531	; Return the TIMER count in 1/50-second units.
+L_FnPi:			set	532	; Return the stored floating-point PI value.
+L_InWait:		set	533	; Wait for a positive delay or enter the zero-delay event loop.
+L_Wait_Normal:		set	534	; Wait for a deadline while processing normal events.
+L_WaitRout:		set	535	; Extension wait helper processes events without branching.
+L_Wait_Event:		set	536	; Repeatedly wait and process normal events.
+L_InMWait:		set	537	; Yield once and process normal events.
+L_InWtVbl:		set	538	; Wait for vertical blank and process normal events.
+L_InWtKy:		set	539	; Poll for a key while yielding and processing events.
+L_InKeySpeed:		set	540	; Set keyboard repeat delay and interval.
+L_FnParamS:		set	541	; Return the last procedure's string result.
+L_FnParamE:		set	542	; Return the last procedure's integer result.
+L_InListBank:		set	543	; List current banks in bank-number order.
+L_InErase:		set	544	; Erase a bank and notify bank-change handlers.
+L_InEraseTemp:		set	545	; Erase temporary banks and notify handlers.
+L_InEraseAll:		set	546	; Erase all current banks and notify handlers.
+L_InBankSwap:		set	547	; Swap bank numbers or rename a bank, then notify handlers.
+L_FnBStart:		set	548	; Return a selected previous/editor bank's data address.
+L_FnBLength:		set	549	; Return its byte length or object count.
+; BGRAB and BSEND erase an existing destination before looking up the source;
+; a failed or absent source does not restore that destination.
+L_InBGrab:		set	550	; Move a previous program's bank into the current list.
+L_InBSend:		set	551	; Move a current bank into the previous program's list.
+L_InInsSprite:		set	552	; Insert a blank BOB/sprite bank slot.
+L_InInsIcon:		set	553	; Insert a blank icon bank slot.
+L_InDelIcon1:		set	554	; Save the first icon deletion endpoint.
+L_InDelIcon2:		set	555	; Select the icon bank for shared deletion.
+L_InDelSprite1:		set	556	; Save the first sprite deletion endpoint.
+L_InDelSprite2:		set	557	; Select the BOB/sprite bank for shared deletion.
+L_IDIc3:		set	558	; Validate and delete an icon or sprite image range.
+L_InResWork:		set	559	; Reserve a temporary WORK bank.
+L_InResChipWork:	set	560	; Reserve a temporary CHIP WORK bank.
+L_InResData:		set	561	; Reserve a persistent DATA bank.
+L_InResChipData:	set	562	; Reserve a persistent CHIP DATA bank.
+L_RsBqX:		set	563	; Validate, reserve and notify for the bank variants.
+L_InBankSchrink:	set	564	; Shrink a regular bank without growing it.
+L_FnStart:		set	565	; Return a current bank's data address.
+L_FnLength:		set	566	; Return a current bank's byte length or object count.
+L_FnChipFree:		set	567	; Query available Amiga CHIP memory.
+L_FnFastFree:		set	568	; Query available Amiga FAST memory.
+L_FFree:		set	569	; Query matching available memory through exec.library.
+; Raw addresses, Amiga memory classes and hardware timing require separate
+; Windows compatibility decisions; these entries describe the original only.
+L_TransMem:		set	570	; Transfer bytes using direction-aware overlap handling.
+L_InCopy:		set	571	; Copy the raw-address range [start, finish).
+L_InFill:		set	572	; Resolve a bank or address and fill to the finish address.
+L_FillBis:		set	573	; Fill a range with a repeating four-byte pattern.
+; HUNT limits candidate starts, not the end of each comparison. Its scratch
+; copy is capped at 510 bytes while the comparison retains the original length.
+L_FnHunt:		set	574	; Search a bank/address range for a string.
+; AREG/DREG access saved call-register slots, not the interpreter's live
+; registers. The traced bounds accept A0-A6 and D0-D7.
+L_InAReg:		set	575	; Set a saved address-register slot.
+L_FnAReg:		set	576	; Read a saved address-register slot.
+L_InDReg:		set	577	; Set a saved data-register slot.
+L_FnDReg:		set	578	; Read a saved data-register slot.
+L_IReg:			set	579	; Shared saved-register setter.
+L_FReg:			set	580	; Shared saved-register getter.
+L_RReg:			set	581	; Validate an index and locate its saved slot.
+; These memory operations use raw Amiga addresses. Word and longword accesses
+; use big-endian byte order and handle odd addresses with byte operations.
+L_InPoke:		set	582	; Write one byte at an address.
+L_InDoke:		set	583	; Write a word at an address.
+L_InLoke:		set	584	; Write a longword at an address.
+L_FnPeek:		set	585	; Read one byte from an address.
+L_FnDeek:		set	586	; Read a word from an address.
+L_FnLeek:		set	587	; Read a longword from an address.
+L_InPokeD:		set	588	; Write string bytes at an address without a terminator.
+L_FnPeekD2:		set	589	; PEEK$ with an address and maximum length.
+L_FnPeekD3:		set	590	; PEEK$ with an optional first-character delimiter.
+L_FPeekD:		set	591	; Scan memory and construct the PEEK$ result.
+L_Lib.Close:		set	592	; Close all library channels.
+L_Lib.CloseD0:		set	593	; Close a selected library channel.
+L_Lib.GetA2:		set	594	; Validate a library channel and locate its slot.
+L_Lib.Call:		set	595	; Call a library offset using saved register arguments.
+L_FnExeCall:		set	596	; Call an exec.library offset.
+L_FnGfxCall:		set	597	; Call a graphics.library offset.
+L_FnDosCall:		set	598	; Call a dos.library offset.
+L_FnIntCall:		set	599	; Call an intuition.library offset.
+L_InLibOpen:		set	600	; Open a named library on a channel.
+L_InLibClose0:		set	601	; LIB CLOSE without a channel closes all channels.
+L_InLibClose1:		set	602	; LIB CLOSE with a channel closes that channel.
+; FnLibCall's traced branch tests stale flags rather than the loaded base:
+; channel 0 reaches the error path, while unopened nonzero channels can pass.
+; Runtime effects are unverified.
+L_FnLibCall:		set	603	; Call an offset through a selected library channel.
+L_FnLibBase:		set	604	; Return a library channel's base address or zero.
+; Dev.GetA2 accepts channel 7 although the allocated device records cover
+; 0-6; the computed channel-7 record overlaps Lib_List. Runtime effects are
+; unverified, including when close-all visits that channel.
+L_Dev.GetA2:		set	605	; Validate a device channel and locate its record.
+L_Dev.Open:		set	606	; Create a port and I/O request, then open a device.
+L_Dev.Close:		set	607	; Close all accepted device channels.
+L_Dev.CloseA2:		set	608	; Abort as needed and release one device's resources.
+L_Dev.GetIO:		set	609	; Obtain the open channel's I/O request pointer.
+L_Dev.SendIO:		set	610	; Submit a device command asynchronously.
+L_Dev.DoIO:		set	611	; Execute a device command synchronously.
+L_Dev.CheckIO:		set	612	; Return no-operation status or query request completion.
+L_Dev.AbortIO:		set	613	; Request an abort and wait for a recorded I/O request.
+L_Dev.Error:		set	614	; Map device/I/O errors to AMOS errors.
+L_InDevOpen:		set	615	; Open a named device on a channel.
+L_InDevClose0:		set	616	; DEVICE CLOSE without a channel closes all channels.
+L_InDevClose1:		set	617	; DEVICE CLOSE with a channel closes that channel.
+L_FnDevBase:		set	618	; Return a channel's I/O request pointer.
+L_InDevDo:		set	619	; Execute a channel's device command synchronously.
+L_InDevSend:		set	620	; Submit a channel's device command asynchronously.
+L_InDevAbort:		set	621	; Abort and wait for a channel's recorded request.
+L_FnDevCheck:		set	622	; Return the channel's request status.
+L_InExec:		set	623	; Execute an AmigaDOS command with NIL: streams.
+L_CreatePort:		set	624	; Dispatch the embedded message-port creation helper.
+L_DeletePort:		set	625	; Dispatch the embedded message-port deletion helper.
+L_CreateExtIO:		set	626	; Dispatch the extended I/O request creation helper.
+L_DeleteExtIO:		set	627	; Dispatch the extended I/O request deletion helper.
+L_AmigaLib:		set	628	; Dispatch an offset into the embedded amiga.lib helpers.
+; Raw memory, library offsets, device requests and AmigaDOS interactions need
+; separate Windows compatibility decisions; no replacement is selected here.
+; The following bank names are eight-byte data identifiers, not routine bodies.
+L_BkSpr:		set	629	; Sprites bank identifier.
+L_BkIco:		set	630	; Icons bank identifier.
+L_BkMus:		set	631	; Music bank identifier.
+L_BkAmal:		set	632	; AMAL bank identifier.
+L_BkMenu:		set	633	; Menu bank identifier.
+L_BkDat:		set	634	; Data bank identifier.
+L_BkWrk:		set	635	; Work bank identifier.
+L_BkAsm:		set	636	; Assembly bank identifier.
+L_BkIff:		set	637	; IFF bank identifier.
+L_Bnk_NoLoad:		set	638	; Eight-byte loading-status marker.
+L_ChVerBuf:		set	639	; Copy a string into the shared NUL-terminated buffer.
+L_ChVerBuf2:		set	640	; Copy at most 510 bytes and append a NUL.
+L_Str2Chaine:		set	641	; Convert NUL-terminated text from A2 to an AMOS string.
+L_Mes2Chaine:		set	642	; Convert a byte-length-prefixed message to an AMOS string.
+L_MCSuit:		set	643	; Allocate an AMOS string and copy its text.
+L_Set_HiChaine:		set	644	; Advance the string boundary and return the string.
+L_Ret_ChVide:		set	645	; Return the shared empty string.
+L_A0ToChaine:		set	646	; Copy NUL-terminated text at A0 into string storage.
+L_FinBin:		set	647	; Finalize a generated string's length and boundary.
+L_AskD3:		set	648	; Allocate and initialize a positive-length string record.
+L_SHunk:		set	649	; Write a four-byte bank hunk tag selected by index.
+L_NHunk:		set	650	; Four bank hunk tags and a zero terminator.
+L_InSave2:		set	651	; SAVE a selected bank to a file.
+L_InSave1:		set	652	; SAVE the current bank collection to a file.
+L_Bnk.SaveAll:		set	653	; Write an AmBs collection header and all banks.
+L_Bnk.SaveVide:		set	654	; Write an empty AmBs collection.
+L_Bnk.SaveA0:		set	655	; Write a bank using its type-specific format.
+L_InLoad1:		set	656	; LOAD a bank file without a bank selector.
+L_InLoad2:		set	657	; LOAD a bank file with a bank selector.
+L_Load0:		set	658	; Open and load a bank file, then notify bank handlers.
+L_Bnk.Load:		set	659	; Read tagged bank data from an open file.
+; PLOAD reads HUNK code into an Asm bank; it is distinct from data-bank LOAD.
+; Executing Amiga code and raw-address access require separate decisions.
+L_InPLoad:		set	660	; Load a HUNK code hunk into an Asm bank.
+L_InBload:		set	661	; Read a file into a bank or raw address.
+L_InBSave:		set	662	; Write a bank/address range to a file.
+L_InMaskIff:		set	663	; Set the IFF chunk-selection mask.
+L_FnPicture:		set	664	; Return the standard IFF picture mask.
+L_InLoadIff1:		set	665	; LOAD IFF without an optional parameter.
+L_InLoadIff2:		set	666	; LOAD IFF with a supplied or omitted parameter.
+L_FnFormLoad2:		set	667	; FORM LOAD defaults the form count to one.
+L_FnFormLoad3:		set	668	; Load forms to a bank or address and return their count.
+L_FnFormLength1:	set	669	; FORM LENGTH defaults the form count to one.
+L_FnFormLength2:	set	670	; Measure forms in an open file.
+L_FnFormPlay2:		set	671	; FORM PLAY omits the optional IFF parameter.
+L_FnFormPlay3:		set	672	; Interpret forms from a bank/address and return the next address.
+L_FnFormSkip1:		set	673	; FORM SKIP defaults the form count to one.
+L_FnFormSkip2:		set	674	; Skip forms at a bank/address and return the next address.
+L_InIffAnim2:		set	675	; IFF ANIM defaults the repeat count to one.
+; The traced shared IFF ANIM path contains an ILLEGAL instruction before
+; loading forms; its purpose and runtime effects remain unverified.
+L_InIffAnim3:		set	676	; Load and play an IFF animation with a repeat count.
+L_FnFormParam:		set	677	; Return the stored IFF frame-timing value.
+L_InSaveIff1:		set	678	; SAVE IFF defaults the compression code to one.
+L_InSaveIff2:		set	679	; Save the active screen as ILBM using a compression code.
+L_GetFile:		set	680	; Resolve file channels 1-9 to descriptors and handles.
+L_FiClean:		set	681	; Clear a file-channel descriptor.
+L_InSetInput:		set	682	; Configure file INPUT line-termination settings.
+L_FnInputD1:		set	683	; Collect printable keyboard bytes for INPUT$.
+; The file INPUT$ path does not detect positive short reads; the requested
+; string length remains in its header. Runtime effects are unverified.
+L_FnInputD2:		set	684	; Read INPUT$ from a file channel or port.
+L_GetByte:		set	685	; Read a port byte or use the disk read-ahead cache.
+L_EndByte:		set	686	; Invalidate that cache and rewind unread disk bytes.
+L_InDirD:		set	687	; Resolve and set the current AMOS path.
+L_FnDirD:		set	688	; Return the current AMOS path as a string.
+L_InParent:		set	689	; Remove the last component of the current path.
+L_InKill:		set	690	; Delete a named file or directory.
+L_InRename:		set	691	; Rename a file or directory.
+L_InMkDir:		set	692	; Create a directory.
+L_FnDrive:		set	693	; Test whether a colon-terminated name has a DOS handler.
+L_FnDFree:		set	694	; Return free bytes on the active path's disk.
+L_FnDiscInfo:		set	695	; Format a volume name and its free-space count.
+L_FnPort:		set	696	; Return an available port byte, or -1 if none is ready.
+L_InOpenPort:		set	697	; Open a bidirectional DOS port channel.
+L_InOpenOut:		set	698	; Open an output channel, creating or replacing its file.
+L_InOpenIn:		set	699	; Open an input channel for an existing file or device.
+L_OpIn:			set	700	; Shared channel opener for the preceding three forms.
+L_DiskClear:		set	701	; Register file-channel cleanup for CLEAR VAR.
+L_FnLof:		set	702	; Query file length and attempt to restore position.
+L_InPof:		set	703	; Set a non-port file's byte position.
+L_FnPof:		set	704	; Return a non-port file's current byte position.
+L_FnEof:		set	705	; Compare the current position with the file end.
+L_RLof:			set	706	; Validate a non-port channel for LOF, POF or EOF.
+L_InClose1:		set	707	; CLOSE one file channel.
+L_InClose0:		set	708	; CLOSE all file channels.
+L_CloAll:		set	709	; Visit and close all file descriptors.
+L_Cloa1:		set	710	; Close one descriptor and release its FIELD storage.
+L_InOpenRandom:		set	711	; Open or create a random-access channel.
+L_InAppend:		set	712	; Open or create an output file and seek to its end.
+L_RanApp:		set	713	; Shared open-or-create helper for RANDOM and APPEND.
+; GetPut returns D3=-1 rather than the stored size, so the GET/PUT EOF
+; comparisons do not enforce the intended ordinary bounds; effects are unverified.
+L_InGet:		set	714	; Read a random-access record into FIELD variables.
+L_InPut:		set	715	; Write FIELD variables as a fixed-width record.
+L_GetPut:		set	716	; Validate and position a random-access channel.
+L_ImpChaine:		set	717	; Route text to printer, program screen or editor screen.
+L_PRT_Open:		set	718	; Open or reuse the configured DOS printer handle.
+L_PRT_Close:		set	719	; Close the cached DOS printer handle.
+; PRT_Print may compact CR/LF in place but writes the original source length;
+; its effects, including extra output bytes, remain unverified.
+L_PRT_Print:		set	720	; Process and write a string to the printer destination.
+L_InSetDir2:		set	721	; SET DIR with a width and optional negative filter.
+L_InSetDir1:		set	722	; SET DIR width entry and shared continuation.
+; Both first-list entries select FillDev in the traced main-library source.
+L_FnPrgFirst:		set	723	; Begin the PRG FIRST$ listing path.
+L_FnDevFirst:		set	724	; Begin the DEV FIRST$ listing path.
+L_DevAcc:		set	725	; Prepare the filter and return the first device-list entry.
+; Bank formats, IFF behavior, AmigaDOS paths/devices and printer routing remain
+; subject to separate compatibility decisions; no Windows substitute is chosen.
+L_FnDirFirst:		set	726	; Build and sort a directory list; return its first entry.
+; FnFillNext formats a value into eight bytes without a digit-width check;
+; a nine-digit value can write beyond the committed string. Runtime unverified.
+L_FnFillNext:		set	727	; Return the next formatted listing entry.
+L_InAssign:		set	728	; Create or remove an AmigaDOS assign.
+; RExist inherits the lock mode; the EXIST path leaves the input length in
+; its low word instead of setting a mode. Runtime behavior is unverified.
+L_FnExist:		set	729	; Test whether a nonempty name can be locked.
+L_RExist:		set	730	; Attempt a lock with DOS requesters suppressed.
+L_NoReq:		set	731	; Suppress DOS requesters using one saved pointer.
+L_YesReq:		set	732	; Restore that requester pointer; no nesting is tracked.
+L_InLDirW0:		set	733	; Print a condensed current-directory listing.
+L_InDirW0:		set	734	; Display a condensed current-directory listing.
+L_DirW0a:		set	735	; Prepare the current path for condensed output.
+L_InLDirW1:		set	736	; Print a condensed listing with a supplied filter.
+L_InDirW1:		set	737	; Display a condensed listing with a supplied filter.
+L_DirW1a:		set	738	; Prepare a supplied path/filter for condensed output.
+L_DirW2:		set	739	; Set condensed formatting from the window width.
+L_InLDir0:		set	740	; Print a normal current-directory listing.
+L_InDir0:		set	741	; Display a normal current-directory listing.
+L_Dir0a:		set	742	; Prepare the current path for normal output.
+L_InLDir1:		set	743	; Print a normal listing with a supplied filter.
+L_InDir1:		set	744	; Display a normal listing with a supplied filter.
+L_Dir1a:		set	745	; Prepare a supplied path/filter for normal output.
+L_Dir2:			set	746	; Set normal listing formatting.
+L_Dir3:			set	747	; Enumerate and output a directory listing.
+L_TTDir:		set	748	; Handle listing pause, stop and CONTROL delay.
+L_LockGet:		set	749	; Replace the saved DOS lock with a shared path lock.
+L_LockFree:		set	750	; Release the saved DOS lock.
+L_FillAll:		set	751	; Build a directory list until end or error.
+L_FillGet:		set	752	; Locate an indexed list entry after the header.
+L_FillDev:		set	753	; Build the AmigaDOS device/assign list.
+L_FillFirst:		set	754	; Initialize directory enumeration and its list header.
+L_FillNxt:		set	755	; Filter and insert the next directory entry.
+L_FillFFree:		set	756	; Release the list and saved lock.
+L_FillSort:		set	757	; Sort listing entries using normalized text.
+L_FillFPoke:		set	758	; Allocate and insert a listing node.
+L_FfComp:		set	759	; Compare two listing-node text fields.
+L_FfComp2:		set	760	; Compare two normalized NUL-terminated strings.
+L_FillFFind:		set	761	; Search listing entries from a given position.
+; Dsk.DNom can read before a path lacking a separator. Dsk.PathIt and NomDir
+; also have source-traced unchecked buffer limits; runtime effects unverified.
+L_Dsk.DNom:		set	762	; Locate the last filename component of a path.
+L_Dsk.PathIt:		set	763	; Resolve a name using the current AmigaDOS path.
+L_NomDisc:		set	764	; Validate and prepare a disk pathname.
+L_NomDir:		set	765	; Prepare a directory path and wildcard filter.
+L_Joker:		set	766	; Match a name against AMOS filter alternatives.
+L_D_Open:		set	767	; Open the prepared name using the supplied mode.
+L_D_OpenD1:		set	768	; Open a supplied name and register cleanup.
+L_D_Close:		set	769	; Close the shared system-file handle.
+L_D_Read:		set	770	; Read through the shared handle and compare byte counts.
+L_D_Write:		set	771	; Write through the shared handle and compare byte counts.
+L_D_Seek:		set	772	; Seek through the shared handle; return the prior position.
+L_FnPSel:		set	773	; PSEL$ stub: returns without initializing a result here.
+L_FnFileSelector1:	set	774	; FSEL$ with one supplied string argument.
+L_FnFileSelector2:	set	775	; FSEL$ with two supplied string arguments.
+L_FnFileSelector3:	set	776	; FSEL$ with three supplied string arguments.
+; The shared selector copy reads beyond its returned byte length by one or
+; two bytes; the runtime effects are unverified.
+L_FnFileSelector4:	set	777	; Run FSEL$ with four supplied or defaulted arguments.
+L_AppCentre:		set	778	; Animate screen appearance/disappearance about its centre.
+; IffFormLoad has unchecked destination capacity and writes its end marker at
+; D6 even on skip-mode EOF; IffFormSize accepts short headers and does not
+; verify the final form's remainder. These source traces are not runtime-tested.
+L_IffFormLoad:		set	779	; Load or skip file forms and return the processed count.
+L_IffFormSize:		set	780	; Calculate form storage and attempt to restore file position.
+L_IffRead:		set	781	; Read from an IFF file handle.
+L_IffSeek:		set	782	; Seek on an IFF file handle without checking the result.
+L_IffInit:		set	783	; Clear processed IFF chunk flags.
+L_IffForm:		set	784	; Size, load and play forms using temporary storage.
+L_IffFormPlay:		set	785	; Interpret or skip forms in memory.
+L_IffSaveScreen:	set	786	; Write an ILBM screen and patch the FORM size.
+L_SaveBMHD:		set	787	; Write the bitmap-header chunk.
+L_SaveCMAP:		set	788	; Write the screen palette chunk.
+L_SaveCAMG:		set	789	; Write the selected screen-mode bits.
+L_SaveAMSC:		set	790	; Write AMOS screen geometry and selected flags.
+L_SaveBODY:		set	791	; Write raw or compressed planar bitmap data.
+L_SaveA1:		set	792	; Write assembled scratch-buffer bytes through A1.
+L_SaveRegs:		set	793	; Save D6-D7 for error recovery.
+L_LoadRegs:		set	794	; Restore D6-D7 and clear the recovery flag.
+L_InCommandLine:	set	795	; Store up to 255 command-line bytes in the startup record.
+L_FnCommandLine:	set	796	; Return the stored command line or an empty string.
+L_Bnk.GetAdr:		set	797	; Find a bank by number and return its data address and flags.
+L_Bnk.GetBobs:		set	798	; Find bank 1 and test its BOB/sprite type.
+L_Bnk.GetIcons:		set	799	; Find bank 2 and test its icon type.
+L_Bnk.Eff:		set	800	; Erase a bank selected by number if present.
+L_Bnk.EffA0:		set	801	; Erase a bank by data address, including object cleanup.
+L_Bnk.EffBobA0:	set	802	; Free an object definition's image and mask.
+L_Bnk.EffAll:		set	803	; Erase all banks in the current list.
+L_Bnk.EffTemp:		set	804	; Erase temporary banks, preserving DATA banks.
+L_Bnk.OrAdr:		set	805	; Resolve a bank number or pass through an address.
+; AdBob and AdIcon use 1-based entry offsets but accept zero in their local
+; bounds checks, potentially addressing before the entries; runtime unverified.
+L_Bnk.AdBob:		set	806	; Locate an entry in the BOB/sprite bank.
+L_Bnk.AdIcon:		set	807	; Locate an entry in the icon bank.
+L_Bnk.ResIco:		set	808	; Reserve or extend the icon bank.
+L_Bnk.ResBob:		set	809	; Reserve or extend the BOB/sprite bank.
+L_Bnk.Ric:		set	810	; Save registers and enter shared object-bank reservation.
+L_Bnk.Ric2:		set	811	; Allocate an object bank using the supplied mode and flags.
+L_Bnk.Schrink:		set	812	; Shrink an ordinary bank without growing it.
+L_Bnk.InsBob:		set	813	; Insert a blank object slot in a BOB/icon bank.
+; DelBob's allocation-failure path reaches its success return after objects
+; have been freed; the runtime effects are unverified.
+L_Bnk.DelBob:		set	814	; Delete an inclusive range of object definitions.
+L_Bnk.UnRev:		set	815	; Normalize object orientation and hot-spot fields.
+; Reserve deletes an existing same-number bank before attempting allocation.
+L_Bnk.Reserve:		set	816	; Allocate a named bank with the requested flags and size.
+L_Bnk.GetLength:	set	817	; Calculate separate ordinary, BOB and icon bank totals.
+L_Bnk.Length:		set	818	; Calculate a bank's size including object contributions.
+L_Bnk.Change:		set	819	; Notify extensions and refresh the sprite-bank pointer.
+L_Bnk.List:		set	820	; Format the next bank in ascending number order.
+L_FnTrue:		set	821	; Return AMOS TRUE (-1).
+L_FnOne:		set	822	; Return integer one.
+L_FnFalse:		set	823	; Return AMOS FALSE (0).
+L_InDefault:		set	824	; Run the two default-reset phases and display refreshes.
+L_InCls0:		set	825	; Clear the current text window.
+L_InCls1:		set	826	; Clear the screen using a supplied colour.
+L_InCls5:		set	827	; Clear a supplied screen rectangle and colour.
+L_Cls5a:		set	828	; Validate the current screen and dispatch the clear.
+L_FnScreenHeight0:	set	829	; Return the current screen's bitmap height.
+L_FnScreenHeight1:	set	830	; Return a selected screen's bitmap height.
+L_FnScreenWidth0:	set	831	; Return the current screen's bitmap width.
+L_FnScreenWidth1:	set	832	; Return a selected screen's bitmap width.
+L_FnScreenBase:		set	833	; Return the current screen descriptor's raw address.
+L_FnScreenColour:	set	834	; Return the current screen's colour count.
+L_FnScreenMode:	set	835	; Return selected current-screen mode bits.
+L_GetScreen0:		set	836	; Resolve the current screen descriptor or report an error.
+L_FnDisplayHeight:	set	837	; Query the maximum raw display height.
+L_FnNTSC:		set	838	; Refresh screen state and query NTSC mode.
+; LOG BASE and PHY BASE expose raw Amiga bitplane addresses. Their Windows
+; compatibility, alongside display modes and playfields, remains deferred.
+L_FnLogBase:		set	839	; Return a logical bitplane address.
+L_FnPhyBase:		set	840	; Return a physical bitplane address.
+L_InDoubleBuffer:	set	841	; Enable double buffering on the current screen.
+L_InScreenSwap0:	set	842	; Swap eligible double-buffered screens.
+L_InScreenSwap1:	set	843	; Swap one selected double-buffered screen.
+L_InDualPlayfield:	set	844	; Combine two compatible screens as dual playfields.
+L_InDualPriority:	set	845	; Set the priority relationship of two playfields.
+L_InScreenClone:	set	846	; Clone the current screen into a selected screen.
+L_InScreenOpen:		set	847	; Open a screen with requested geometry, colours and mode.
+L_InScreenClose:	set	848	; Close a screen and update current-screen state.
+L_InScreenDisplay:	set	849	; Set a selected screen's display geometry.
+L_InScreenOffset:	set	850	; Set a selected screen's bitmap offset.
+L_InScreenShow0:	set	851	; Show the current screen.
+L_InScreenShow1:	set	852	; Show a selected screen.
+L_InScreenHide0:	set	853	; Hide the current screen.
+L_ScShHi0:		set	854	; Resolve the current screen for shared show/hide.
+L_InScreenHide1:	set	855	; Hide a selected screen.
+L_ScShHi:		set	856	; Validate and dispatch show/hide for a selected screen.
+L_InAutoViewOn:		set	857	; Enable automatic screen-update checking.
+L_InAutoViewOff:	set	858	; Disable automatic screen-update checking.
+L_InView:		set	859	; Force a screen update and clear its pending flag.
+L_InScreenToFront0:	set	860	; Move the current screen to the front.
+L_InScreenToFront1:	set	861	; Move a selected screen to the front.
+L_InScreenToBack0:	set	862	; Move the current screen to the back.
+L_InScreenToBack1:	set	863	; Move a selected screen to the back.
+L_InScreen:		set	864	; Select the current screen.
+L_FnScreen:		set	865	; Return the current screen number, or -1 if none.
+L_FnLaced:		set	866	; Return the LACED mode constant (4).
+L_FnHires:		set	867	; Return the HIRES mode constant ($8000).
+L_FnLowres:		set	868	; Return the LOWRES mode constant (0).
+L_CheckScreenNumber:	set	869	; Validate unsigned screen number: 0-7, or 0-9 for accessories.
+L_InColour:		set	870	; Set a current-screen palette entry.
+L_FnColour:		set	871	; Return a current-screen palette entry.
+L_InColourBack:		set	872	; Store and apply the background colour.
+L_InGetIconPalette0:	set	873	; Copy the icon palette with the default all-entry mask.
+L_InGetIconPalette1:	set	874	; Copy masked colours from the icon bank palette.
+L_InGetSpritePalette0:	set	875	; Copy the sprite/BOB palette with the default mask.
+L_InGetSpritePalette1:	set	876	; Copy masked colours from the sprite/BOB bank palette.
+L_InGetPalette1:	set	877	; Copy a screen palette with the default all-entry mask.
+L_InGetPalette2:	set	878	; Copy a selected screen palette with an explicit mask.
+L_GSPal:		set	879	; Prepare and apply the masked palette to the current screen.
+L_PalRout:		set	880	; Build a 32-word palette buffer; $FFFF marks unchanged entries.
+L_InFlashOff:		set	881	; Reset current-screen colour flashes.
+L_InFlash:		set	882	; Configure a colour flash from a string sequence.
+L_InShiftOff:		set	883	; Reset current-screen palette shifts.
+L_InShiftUp:		set	884	; Start an upward palette shift.
+L_InShiftDown:		set	885	; Start a downward palette shift.
+L_ShD1:			set	886	; Unpack and dispatch the shared palette-shift arguments.
+L_InSetRainbow6:	set	887	; Define a rainbow with the optional argument defaulted.
+L_InSetRainbow7:	set	888	; Validate arguments and define a rainbow effect.
+L_InRainbow:		set	889	; Display or update a defined rainbow.
+L_InRainbowDel0:	set	890	; Delete all rainbows.
+L_InRainbowDel1:	set	891	; Delete the selected rainbow, or all for -1.
+L_InRain:		set	892	; Store a 12-bit colour in a rainbow table entry.
+L_FnRain:		set	893	; Return a rainbow table entry.
+; Direct Copper commands and COP LOGIC expose Amiga-specific hardware and
+; addresses. Their Windows compatibility remains a separate, deferred decision.
+L_InCopOn:		set	894	; Enable automatic Copper-list management.
+L_InCopOff:		set	895	; Disable automatic Copper-list management.
+L_InCopSwap:		set	896	; Swap logical and physical Copper lists.
+L_InCopReset:		set	897	; Reset construction of the logical Copper list.
+L_InCopWait2:		set	898	; Append a Copper WAIT with default masks.
+L_InCopWait4:		set	899	; Append a Copper WAIT with explicit masks.
+L_InCopMove:		set	900	; Append a register-address and 16-bit value MOVE.
+L_InCopMoveL:		set	901	; Append two MOVE pairs for a 32-bit value.
+L_FnCopLogic:		set	902	; Return the logical Copper list's raw address.
+L_InAutoback:		set	903	; Select the current screen's AUTOBACK mode 0, 1 or 2.
+L_InPlot2:		set	904	; Plot using the current pen.
+L_InPlot3:		set	905	; Plot with an optional pen selection.
+L_FnPoint:		set	906	; Return the pixel/pen value at a graphics coordinate.
+L_RPoint:		set	907	; Resolve graphics coordinates and read the pixel.
+L_InDrawTo:		set	908	; Draw from the current graphics position to a target.
+L_InDraw:		set	909	; Draw a line between supplied endpoints.
+L_InCircle:		set	910	; Draw a circle, adjusting its radius for HIRES mode.
+L_InEllipse:		set	911	; Validate ellipse radii and enter shared drawing.
+L_EllCir:		set	912	; Resolve the centre and draw an ellipse or circle.
+L_FnXGr:		set	913	; Return the current graphics cursor X coordinate.
+L_FnYGr:		set	914	; Return the current graphics cursor Y coordinate.
+L_InGrLocate:		set	915	; Update supplied graphics cursor coordinates.
+L_InBox:		set	916	; Draw a rectangular outline using PolyDraw.
+L_InClip0:		set	917	; Reset clipping to the current screen.
+L_InClip4:		set	918	; Set a current-screen clipping rectangle.
+L_InGetRomFonts:	set	919	; Enumerate ROM fonts.
+L_InGetDiscFonts:	set	920	; Enumerate disk fonts.
+L_InGetFonts:		set	921	; Enumerate ROM and disk fonts.
+L_Igf:			set	922	; Dispatch font enumeration using the selected source mode.
+L_FnFont:		set	923	; Return the selected font's formatted description string.
+L_InSetFont:		set	924	; Select an enumerated font or reset to the default.
+L_InText:		set	925	; Draw a string at the graphics cursor coordinates.
+L_FnTextBase:		set	926	; Return the current font's text baseline offset.
+L_FnTextLength:		set	927	; Measure a string in the current font.
+L_FnTextStyle:		set	928	; Return the current text-style byte.
+L_InSetText:		set	929	; Set the current text-style byte.
+L_InSetPattern:		set	930	; Select or clear the current screen's pattern.
+L_InSetPaint:		set	931	; Set or clear the RastPort paint control bit.
+L_InPaint2:		set	932	; Paint a region with the default mode.
+L_InPaint3:		set	933	; Paint from a seed pixel using the supplied mode bit.
+L_InBar:		set	934	; Fill a rectangle after checking its endpoint order.
+; Temporary raster storage can refer to an Amiga bank or raw address; its
+; Windows-facing compatibility and ownership require separate consideration.
+L_InSetTempras1:	set	935	; Set a scratch size of 256-65535 bytes and unlock it.
+L_InSetTempras0:	set	936	; Clear the external temporary-raster lock.
+L_InSetTempras2:	set	937	; Set the scratch size and lock a bank or address.
+L_GetRas:		set	938	; Prepare and install temporary raster storage.
+L_FreeRas:		set	939	; Release owned raster storage and report scratch/lock state.
+L_InInk1:		set	940	; Set the A pen; leave B pen and outline unchanged.
+L_InInk2:		set	941	; Set supplied A and B pens; leave outline unchanged.
+L_InInk3:		set	942	; Set supplied A pen, B pen and outline attributes.
+L_InGrWriting:		set	943	; Set the current graphics drawing mode.
+L_InSetLine:		set	944	; Set the 16-bit line pattern.
+L_InHSlider:		set	945	; Draw a horizontal slider.
+L_InVSlider:		set	946	; Draw a vertical slider.
+L_GetSli:		set	947	; Validate and normalize shared slider arguments.
+L_InSetSlider:		set	948	; Configure supplied active and inactive slider inks and patterns.
+L_InDefScroll:		set	949	; Store a six-word scroll definition in a numbered slot.
+L_InScroll:		set	950	; Execute a defined scroll with AUTOBACK coordination.
+L_DoScroll:		set	951	; Unpack a scroll definition and dispatch its screen copy.
+L_InScreenCopy2:	set	952	; Copy screens using the default $CC copy mode.
+L_InScreenCopy3:	set	953	; Copy screens with an explicit copy mode.
+L_InScreenCopy8:	set	954	; Copy a specified rectangle using the default copy mode.
+L_InScreenCopy9:	set	955	; Copy a specified rectangle with an explicit copy mode.
+L_Sco0:			set	956	; Clip the source/destination regions and perform the copy.
+; PHYSIC and LOGIC return encoded selectors, not addresses. Their relationship
+; to logical/physical screen buffers must be preserved at the compatibility boundary.
+L_FnPhysic0:		set	957	; Return the current physical-screen selector (-1).
+L_FnPhysic1:		set	958	; Encode an explicit physical-screen selector.
+L_FnLogic0:		set	959	; Return the current logical-screen selector ($BFFFFFFF).
+L_FnLogic1:		set	960	; Encode an explicit logical-screen selector.
+L_InAppear3:		set	961	; Start APPEAR with the optional argument defaulted.
+L_InAppear4:		set	962	; Reveal one screen into another using the specified arguments.
+L_InZoom:		set	963	; Scale a source screen rectangle into a destination rectangle.
+; HARD coordinates are Amiga display coordinates; mapping them to a Windows
+; viewport remains a compatibility question, not a choice of native hardware.
+L_FnXHard1:		set	964	; Convert current-screen X to display X.
+L_FnXHard2:		set	965	; Convert selected-screen X to display X.
+L_XHr1:			set	966	; Dispatch the shared screen-to-display X conversion.
+L_FnYHard1:		set	967	; Convert current-screen Y to display Y.
+L_FnYHard2:		set	968	; Convert selected-screen Y to display Y.
+L_YHr1:			set	969	; Dispatch the shared screen-to-display Y conversion.
+L_FnXScreen1:		set	970	; Convert display X to current-screen X.
+L_FnXScreen2:		set	971	; Convert display X to selected-screen X.
+L_XSc1:			set	972	; Dispatch the shared display-to-screen X conversion.
+L_FnYScreen1:		set	973	; Convert display Y to current-screen Y.
+L_FnYScreen2:		set	974	; Convert display Y to selected-screen Y.
+L_YSc1:			set	975	; Dispatch the shared display-to-screen Y conversion.
+L_FnXText:		set	976	; Convert screen X to the current text window's X.
+L_FnYText:		set	977	; Convert screen Y to the current text window's Y.
+L_FnXGraphic:		set	978	; Convert a text column to graphics X.
+L_FnYGraphic:		set	979	; Convert a text row to graphics Y.
+L_InReserveZone0:	set	980	; Release the current screen's zone definitions.
+L_InReserveZone1:	set	981	; Replace the current screen's zone capacity.
+L_InResetZone0:		set	982	; Reset all zones on the current screen.
+L_InResetZone1:		set	983	; Reset one numbered zone, or all for zero.
+L_InSetZone:		set	984	; Define a numbered rectangular zone.
+L_FnZone2:		set	985	; Find a zone at current-screen graphics coordinates.
+L_FnZone3:		set	986	; Find a zone at selected-screen graphics coordinates.
+L_FZo:			set	987	; Dispatch the shared graphics-coordinate zone lookup.
+L_FnHZone2:		set	988	; Find a zone at display coordinates using the current selector.
+L_FnHZone3:		set	989	; Find a zone at display coordinates using a screen selector.
+L_FHZo:			set	990	; Dispatch the shared display-coordinate zone lookup.
+; SCIN passes its coordinates directly to GetSIn, which searches in HARD
+; coordinates; distinguish these from the graphics coordinates used by ZONE.
+L_FnScIn2:		set	991	; Find the screen at display coordinates from the default selector.
+L_FnScIn3:		set	992	; Find the screen at display coordinates from a supplied selector.
+L_ScIn:			set	993	; Dispatch the shared screen-at-coordinate search.
+L_FnMouseScreen:	set	994	; Find the screen containing the mouse pointer.
+L_FnMouseZone:		set	995	; Find the zone under the mouse pointer.
+; Compressed and ordinary graphics blocks have separate lifecycles in AMOS;
+; their Windows representations and exact raster compatibility remain deferred.
+L_InGetCBlock:		set	996	; Capture a numbered compressed screen block.
+L_InPutCBlock1:		set	997	; Draw a compressed block with default coordinates.
+L_InPutCBlock3:		set	998	; Draw a compressed block with supplied coordinates.
+L_InDelCBlock0:		set	999	; Delete all compressed blocks.
+L_InDelCBlock1:		set	1000	; Delete a numbered compressed block.
+L_InGetBlock5:		set	1001	; Capture a block with its mask argument defaulted.
+L_InGetBlock6:		set	1002	; Capture a block with a supplied mask argument.
+L_InPutBlock1:		set	1003	; Draw a block with optional arguments omitted.
+L_InPutBlock3:		set	1004	; Draw a block with later optional arguments omitted.
+L_InPutBlock4:		set	1005	; Draw a block with its final argument omitted.
+L_InPutBlock5:		set	1006	; Validate and draw a block with supplied arguments.
+L_InDelBlock0:		set	1007	; Delete all ordinary blocks.
+L_InDelBlock1:		set	1008	; Delete a numbered ordinary block.
+L_InHRevBlock:		set	1009	; Reverse a block horizontally.
+L_InVRevBlock:		set	1010	; Reverse a block vertically.
+L_Rev:			set	1011	; Dispatch block reversal with the selected direction.
+L_GrXY:			set	1012	; Update supplied graphics cursor coordinates.
+L_GfxPnt:		set	1013	; Dispatch PAINT through the shared AUTOBACK path.
+L_GfxFunc:		set	1014	; Select a graphics.library call for AUTOBACK dispatch.
+L_GfxF0:		set	1015	; Execute a graphics call with optional buffer coordination.
+L_GetEc:		set	1016	; Resolve a screen selector and its logical/physical plane table.
+; Workbench screen closure is not reproduced on Windows; useful equivalents
+; for AMOS/Workbench transitions remain subject to separate investigation.
+L_InCloseWorkbench:	set	1017	; Close Workbench if the runtime permits it.
+L_InAmosToFront:	set	1018	; Bring AMOS to the front.
+L_InAmosToBack:		set	1019	; Send AMOS to the back.
+L_FnAmosHere:		set	1020	; Query the AMOS front/here state.
+L_InAmosLock:		set	1021	; Bring AMOS forward and disable Amiga+A switching.
+L_InAmosUnlock:		set	1022	; Re-enable Amiga+A switching.
+L_WB_Close:		set	1023	; Attempt to close Workbench and record the result.
+L_WB_Open:		set	1024	; Attempt to reopen Workbench.
+L_InError:		set	1025	; Raise the supplied error, mapping unsigned values >=256 to 255.
+L_MajD0:		set	1026	; Uppercase an ASCII lowercase byte in D0.
+L_InUpdateOff:		set	1027	; Disable automatic BOB and hardware-sprite updates.
+L_InUpdateOn:		set	1028	; Enable automatic BOB and hardware-sprite updates.
+L_InUpdate:		set	1029	; Perform the combined BOB and hardware-sprite update.
+L_InBobUpdateOff:	set	1030	; Disable automatic BOB updates.
+L_InBobUpdateOn:	set	1031	; Enable automatic BOB updates.
+L_InBobUpdate:		set	1032	; Perform the BOB update and screen-swap sequence.
+L_InSpriteUpdateOff:	set	1033	; Disable automatic hardware-sprite updates.
+L_InSpriteUpdateOn:	set	1034	; Enable automatic hardware-sprite updates.
+L_InSpriteUpdate:	set	1035	; Activate and display updated hardware sprites.
+; UPDATE EVERY uses a VBL-based interval; Windows timing and acceptable
+; synchronization tolerance require separate evaluation.
+L_InUpdateEvery:	set	1036	; Set the automatic update delay to 0-65535 VBLs.
+L_InBobClear:		set	1037	; Erase active BOB images.
+L_InBobDraw:		set	1038	; Update and draw active BOBs.
+L_InLimitBob0:		set	1039	; Apply omitted/default limits to all BOBs.
+L_InLimitBob4:		set	1040	; Apply supplied limits to all BOBs.
+L_InLimitBob5:		set	1041	; Apply supplied limits to a selected BOB or all BOBs.
+L_InPriorityOn:		set	1042	; Enable current-screen priority.
+L_InPriorityOff:	set	1043	; Disable current-screen priority.
+L_InPriorityReverseOn:	set	1044	; Enable reverse priority.
+L_InPriorityReverseOff:	set	1045	; Disable reverse priority.
+L_Prooo:		set	1046	; Apply the supplied priority settings.
+L_FnAmalerr:		set	1047	; Return the saved AMAL error offset.
+L_InFreeze:		set	1048	; Freeze the active AMAL chain.
+L_InUnFreeze:		set	1049	; Restore the frozen AMAL chain.
+L_InSynchroOn:		set	1050	; Enable synchronized automatic AMAL stepping.
+L_InSynchroOff:		set	1051	; Disable synchronized automatic AMAL stepping.
+L_InSynchro:		set	1052	; Manually step AMAL when automatic synchronization is off.
+L_InAmalOn0:		set	1053	; Enable all matching AMAL channels.
+L_InAmalOff0:		set	1054	; Disable all matching AMAL channels.
+L_InAmalFreeze0:	set	1055	; Freeze all matching AMAL channels.
+L_InMoveOn0:		set	1056	; Enable all matching MOVE channels.
+L_InAnimOn0:		set	1057	; Enable all matching ANIM channels.
+L_InMoveOff0:		set	1058	; Disable all matching MOVE channels.
+L_InAnimOff0:		set	1059	; Disable all matching ANIM channels.
+L_InMoveFreeze0:	set	1060	; Freeze all matching MOVE channels.
+L_InAnimFreeze0:	set	1061	; Freeze all matching ANIM channels.
+L_MvOnOf0:		set	1062	; Apply the selected action to all matching channels.
+L_InAmalOn1:		set	1063	; Enable AMAL on a selected channel.
+L_InAmalOff1:		set	1064	; Disable AMAL on a selected channel.
+L_InAmalFreeze1:	set	1065	; Freeze AMAL on a selected channel.
+L_InMoveOn1:		set	1066	; Enable MOVE on a selected channel.
+L_InAnimOn1:		set	1067	; Enable ANIM on a selected channel.
+L_InMoveOff1:		set	1068	; Disable MOVE on a selected channel.
+L_InAnimOff1:		set	1069	; Disable ANIM on a selected channel.
+L_InMoveFreeze1:	set	1070	; Freeze MOVE on a selected channel.
+L_InAnimFreeze1:	set	1071	; Freeze ANIM on a selected channel.
+L_MvOnOf1:		set	1072	; Apply the selected action to one matching channel.
+L_InMoveX3:		set	1073	; Set up MOVE X using three arguments.
+L_InMoveY3:		set	1074	; Set up MOVE Y using three arguments.
+L_InAnim3:		set	1075	; Set up ANIM using three arguments.
+L_InAmal3:		set	1076	; Set up AMAL using three arguments.
+L_AMm3:			set	1077	; Normalize the extra argument and enter shared setup.
+L_InMoveX2:		set	1078	; Set up MOVE X using two arguments.
+L_InMoveY2:		set	1079	; Set up MOVE Y using two arguments.
+L_InAmal2:		set	1080	; Set up AMAL using two arguments.
+L_InAnim2:		set	1081	; Set up ANIM using two arguments.
+L_MvA:			set	1082	; Default the extra setup argument to zero.
+L_MvA3:			set	1083	; Resolve and compile the selected channel's animation.
+L_FnMovon:		set	1084	; Query whether a channel's movement is active.
+L_FnChanAn:		set	1085	; Query a channel's ANIM/AMAL animation state.
+L_FnChanMv:		set	1086	; Query a channel's MOVE/AMAL movement state.
+L_FnAm1:		set	1087	; Validate a channel number in the range 0-63.
+L_InAmreg1:		set	1088	; Write a global AMAL register.
+L_FnAmreg1:		set	1089	; Read a global AMAL register.
+L_InAmreg2:		set	1090	; Write a channel-local AMAL register.
+L_FnAmreg2:		set	1091	; Read a channel-local AMAL register.
+L_IAmR:			set	1092	; Resolve an AMAL register and write its 16-bit value.
+L_FAmR:			set	1093	; Resolve an AMAL register and return its signed 16-bit value.
+L_AmRR:			set	1094	; Validate and resolve a global or channel-local AMAL register.
+L_InAmPlay2:		set	1095	; Set AMAL playback with the default channel range 0-63.
+L_InAmPlay4:		set	1096	; Set playback speed and direction for a channel range.
+L_FnXBob:		set	1097	; Return a BOB's signed X position.
+L_FnYBob:		set	1098	; Return a BOB's signed Y position.
+L_FnXSprite:		set	1099	; Return a hardware sprite's signed X position.
+L_FnYSprite:		set	1100	; Return a hardware sprite's signed Y position.
+L_FnIBob:		set	1101	; Return a BOB's image/state number.
+L_FnISprite:		set	1102	; Return a hardware sprite's image/state number.
+; Mouse positioning, confinement and pointer appearance require a separate
+; Windows compatibility review; do not assume Amiga display coordinates.
+L_InXMouse:		set	1103	; Set mouse X while preserving Y.
+L_FnXMouse:		set	1104	; Return the signed mouse X coordinate.
+L_InYMouse:		set	1105	; Set mouse Y while preserving X.
+L_FnYMouse:		set	1106	; Return the signed mouse Y coordinate.
+L_FnMouseKey:		set	1107	; Return the current mouse-button mask.
+L_FnMouseClick:		set	1108	; Query the mouse released-button state.
+L_InHide:		set	1109	; Decrement the mouse visibility count.
+L_InHideOn:		set	1110	; Force the mouse hidden.
+L_InShow:		set	1111	; Increment the mouse visibility count.
+L_InShowOn:		set	1112	; Force the mouse visible.
+L_InLimitMouse0:	set	1113	; Limit mouse movement to the current screen.
+L_InLimitMouse1:	set	1114	; Limit mouse movement to a selected screen.
+L_LimMX:		set	1115	; Validate the current screen and apply a screen-based limit.
+L_InLimitMouse4:	set	1116	; Apply an absolute mouse-limit rectangle.
+L_InChangeMouse:	set	1117	; Select a numbered mouse-pointer image.
+L_InSetBob:		set	1118	; Configure BOB settings with optional argument defaults.
+L_InBob:		set	1119	; Set a BOB's number, position and image.
+L_InBobOff0:		set	1120	; Deactivate all BOBs.
+L_InBobOff1:		set	1121	; Deactivate a selected BOB.
+L_InSetSpriteBuffer:	set	1122	; Set hardware-sprite buffer height in display lines.
+L_InSpritePriority:	set	1123	; Set hardware-sprite priority from 0 to 4.
+L_InSprite:		set	1124	; Set a hardware sprite's position and image; request refresh.
+L_InSpriteOff0:		set	1125	; Deactivate all hardware sprites and request refresh.
+L_InSpriteOff1:		set	1126	; Deactivate one hardware sprite and request refresh.
+; Hardware collision controls are Amiga-specific; their observable behavior
+; and any Windows equivalent remain subject to a compatibility decision.
+L_InSetHardcol:		set	1127	; Configure hardware collision detection.
+L_FnHardcol:		set	1128	; Query hardware collision state.
+L_FnBobSpriteCol1:	set	1129	; Test a BOB against the default sprite range.
+L_FnBobSpriteCol3:	set	1130	; Test a BOB against a supplied sprite range.
+L_FnBobCol1:		set	1131	; Test a BOB against the default BOB range.
+L_FnBobCol3:		set	1132	; Test a BOB against a supplied BOB range.
+L_FnSpriteBobCol1:	set	1133	; Test a sprite against the default BOB range.
+L_FnSpriteBobCol3:	set	1134	; Test a sprite against a supplied BOB range.
+L_FnSpriteCol1:		set	1135	; Test a sprite against the default sprite range.
+L_FnSpriteCol3:		set	1136	; Test a sprite against a supplied sprite range.
+L_FnCol:		set	1137	; Query a saved collision or find the first collision.
+L_InMakeIconMask0:	set	1138	; Create masks for the icon range.
+L_InMakeIconMask1:	set	1139	; Create a mask for a selected icon.
+L_InNoIconMask0:	set	1140	; Remove masks from the icon range.
+L_InNoIconMask1:	set	1141	; Remove the mask from a selected icon.
+L_InMakeMask0:		set	1142	; Create masks for the sprite/BOB image range.
+L_InMakeMask1:		set	1143	; Create a mask for a selected sprite/BOB image.
+L_MkMa1:		set	1144	; Create masks for populated entries in the selected range.
+L_InNoMask0:		set	1145	; Remove masks from the sprite/BOB image range.
+L_InNoMask1:		set	1146	; Remove the mask from a selected sprite/BOB image.
+L_NoMa1:		set	1147	; Free masks and mark populated entries as unmasked.
+L_InHotSpot3:		set	1148	; Set a sprite/BOB image hot spot using coordinates.
+L_InHotSpot2:		set	1149	; Set a sprite/BOB image hot spot using a fixed selector.
+L_HotSp:		set	1150	; Resolve the image and apply the selected hot spot.
+L_InGetSprite6:		set	1151	; Capture a sprite image from a selected screen.
+L_InGetSprite5:		set	1152	; Capture a sprite image from the current screen.
+L_GS:			set	1153	; Prepare the sprite/BOB bank entry and capture its image.
+L_InGetIcon6:		set	1154	; Capture an icon image from a selected screen.
+L_InGetIcon5:		set	1155	; Capture an icon image from the current screen.
+L_GI:			set	1156	; Prepare the icon bank entry and capture its image.
+L_Ritoune:		set	1157	; Validate and prepare the screen-capture rectangle.
+L_InPutBob:		set	1158	; Dispatch PUT BOB for a selected BOB.
+L_FnHRev:		set	1159	; Set the horizontal-reversal bit in an image value.
+L_FnVRev:		set	1160	; Set the vertical-reversal bit in an image value.
+L_FnRev:		set	1161	; Set both reversal bits in an image value.
+L_InPasteBob:		set	1162	; Resolve and paste a sprite/BOB image.
+L_InPasteIcon:		set	1163	; Resolve and paste an icon image.
+L_Paste:		set	1164	; Dispatch the shared image-paste operation.
+; SPRITE BASE and ICON BASE expose descriptor fields as raw values, including
+; addresses. Their safe Windows-facing compatibility remains undecided.
+L_FnSpriteBase:		set	1165	; Return a sprite/BOB descriptor field.
+L_FnIconBase:		set	1166	; Return an icon descriptor field.
+L_Sb:			set	1167	; Resolve the image and select a descriptor field by index sign.
+L_AdBob:		set	1168	; Resolve a masked sprite/BOB image number to its descriptor.
+L_AdIcon:		set	1169	; Resolve a masked icon number to its descriptor.
+L_AdBErr:		set	1170	; Route image-bank lookup failure to an AMOS error.
+; CopyPath copies through a NUL terminator without a local destination bound;
+; PathAct's Windows representation and safe handling are separate decisions.
+L_CopyPath:		set	1171	; Copy the buffered path into PATHACT.
+L_DiskError:		set	1172	; Read the DOS secondary error and dispatch its translation.
+L_DiskErr:		set	1173	; Translate a DOS error; recognized codes may use an error patch.
+L_TypeMis:		set	1174	; Raise the AMOS type-mismatch error.
+L_FilOO:		set	1175	; Raise the file-already-open error.
+L_FilNO:		set	1176	; Raise the file-not-open error.
+L_FilTM:		set	1177	; Raise the file-type-mismatch error.
+L_EOFil:		set	1178	; Raise the end-of-file error.
+L_IffFor2:		set	1179	; Raise the bad-IFF-format error.
+L_DiForm:		set	1180	; Raise the unrecognized file-format error.
+L_ScNOp:		set	1181	; Translate the screen-not-open status to an AMOS error.
+L_RainErr:		set	1182	; Translate a rainbow status to an AMOS error.
+L_EcWiErr:		set	1183	; Translate screen/window status; status 1 means out of memory.
+L_CopErr:		set	1184	; Translate a Copper status to an AMOS error.
+L_BkAlRes:		set	1185	; Raise the bank-already-reserved error.
+L_BkNoRes:		set	1186	; Raise the bank-not-reserved error.
+L_OOfMem:		set	1187	; Raise the out-of-memory error.
+L_Syntax:		set	1188	; Raise the syntax error.
+L_Syntax2:		set	1189	; Enter the shared syntax-error handler.
+L_StooLong:		set	1190	; Raise the string-too-long error.
+L_FonCall:		set	1191	; Raise the illegal-function-call error.
+L_AdrErr:		set	1192	; Raise the address error.
+L_CantFit:		set	1193	; Raise the picture-does-not-fit error.
+L_IffFor:		set	1194	; Raise the bad-IFF-format error.
+L_IffCmp:		set	1195	; Raise the unrecognized-IFF-compression error.
+L_IllScN:		set	1196	; Translate the illegal-screen-number status.
+L_FftE:			set	1197	; Raise the fonts-not-examined error.
+L_FnfE:			set	1198	; Raise the font-not-available error.
+L_BFonCall:		set	1199	; Translate a block-function error status.
+L_WFonCall:		set	1200	; Translate a window-function error status.
+L_SpErr:		set	1201	; Raise the special-error base code.
+L_InStop:		set	1202	; Dispatch STOP through the BASIC error handler.
+L_GoError:		set	1203	; Transfer D0's error code to the main BASIC error handler.
+; AMOS windows are text/graphics regions on an AMOS screen, not necessarily
+; Windows OS windows; their host representation remains an open decision.
+L_InWindopen5:		set	1204	; Open a window with two optional parameters defaulted.
+L_InWindopen6:		set	1205	; Open a window with one optional parameter defaulted.
+L_InWindopen7:		set	1206	; Validate and open a window using seven parameters.
+L_InWindsave:		set	1207	; Enable window background saving on the current screen.
+L_InWindmove:		set	1208	; Move the current window.
+L_InWindsize:		set	1209	; Resize the current window.
+L_InWindclose:		set	1210	; Close the current window.
+L_InWindow:		set	1211	; Select a window on the current screen.
+L_FnWindon:		set	1212	; Return the current window number.
+L_InWriting1:		set	1213	; Set window writing with the mode defaulted to zero.
+L_InWriting2:		set	1214	; Validate and set the window font selector and writing mode.
+L_InBorder:		set	1215	; Apply window border settings.
+L_InTitleTop:		set	1216	; Set the current window's top title.
+L_InTitleBottom:	set	1217	; Set the current window's bottom title.
+L_WnTT:			set	1218	; Apply a top or bottom window title.
+L_FnXCurs:		set	1219	; Return the current text-window cursor X.
+L_FnYCurs:		set	1220	; Return the current text-window cursor Y.
+L_InSetCurs:		set	1221	; Pack eight cursor parameters and configure the cursor.
+L_InLocate:		set	1222	; Position the current text-window cursor.
+L_InCentre:		set	1223	; Centre a string in the current window.
+L_InCmove:		set	1224	; Move the text cursor by supplied relative offsets.
+L_InCursPen:		set	1225	; Set the text cursor pen through a window control.
+L_InPaper:		set	1226	; Set the text background pen through a window control.
+L_InPen:		set	1227	; Set the text foreground pen through a window control.
+L_WnPp:			set	1228	; Encode the low byte and dispatch the pen control.
+L_InClw:		set	1229	; Clear the current text window.
+L_InHome:		set	1230	; Move the text cursor to the window's top-left position.
+L_InCleft:		set	1231	; Move the text cursor left.
+L_InCright:		set	1232	; Move the text cursor right.
+L_InCup:		set	1233	; Move the text cursor up.
+L_InCdown:		set	1234	; Move the text cursor down.
+L_InCursOff:		set	1235	; Disable the current window's text cursor.
+L_InCursOn:		set	1236	; Enable the current window's text cursor.
+L_InInverseOn:		set	1237	; Enable inverse text rendering.
+L_InInverseOff:		set	1238	; Disable inverse text rendering.
+L_InUnderOn:		set	1239	; Enable underlined text rendering.
+L_InUnderOff:		set	1240	; Disable underlined text rendering.
+L_InScrollOn:		set	1241	; Enable text-window scrolling.
+L_InScrollOff:		set	1242	; Disable text-window scrolling.
+L_InShadeOn:		set	1243	; Enable shaded text rendering.
+L_InShadeOff:		set	1244	; Disable shaded text rendering.
+L_InCline0:		set	1245	; Clear from the cursor to the end of the text line.
+L_InMemorizeX:		set	1246	; Save the text-window cursor X position.
+L_InMemorizeY:		set	1247	; Save the text-window cursor Y position.
+L_InRememberX:		set	1248	; Restore the saved text-window cursor X position.
+L_InRememberY:		set	1249	; Restore the saved text-window cursor Y position.
+L_InCline1:		set	1250	; Send CLEAR LINE with a validated count from 1 to 206.
+L_InHScroll:		set	1251	; Select a horizontal text-window scroll control.
+L_InVScroll:		set	1252	; Select a vertical text-window scroll control.
+L_HVSc:			set	1253	; Validate 1-4 and dispatch the selected scroll control.
+L_InSetTab:		set	1254	; Set the text-window tab value.
+L_GoWn:			set	1255	; Send a control string to the current text window.
+L_FnFree:		set	1256	; Compact strings and return remaining string-area bytes.
+; Amiga key codes and joystick ports require explicit Windows input mappings;
+; preserve observable input behavior without assuming identical hardware.
+L_FnInkey:		set	1257	; Consume a pending key as a string and save its scan state.
+L_FnScancode:		set	1258	; Return and clear the saved scancode byte.
+L_FnScanshift:		set	1259	; Return and clear the saved modifier byte.
+L_FnKeyState:		set	1260	; Query the current state of a scancode.
+L_FnKeyShift:		set	1261	; Return the current keyboard modifier mask.
+L_FnJoy:		set	1262	; Return the joystick state bitmap for port 0 or 1.
+L_FnJup:		set	1263	; Test joystick up.
+L_FnJdown:		set	1264	; Test joystick down.
+L_FnJleft:		set	1265	; Test joystick left.
+L_FnJright:		set	1266	; Test joystick right.
+L_FnFire:		set	1267	; Test the joystick fire button.
+L_FJ:			set	1268	; Validate the joystick port and read its state bitmap.
+L_InPutKey:		set	1269	; Insert a string shorter than 64 bytes into the input buffer.
+L_InClearKey:		set	1270	; Clear pending keyboard input.
+L_InKeyD:		set	1271	; Assign a function-key macro.
+L_FnKeyD:		set	1272	; Return decoded text for a function-key macro.
+L_FnScan1:		set	1273	; Build a scan-code macro string with default modifier zero.
+L_FnScan2:		set	1274	; Build a scan-code macro string with a supplied modifier.
+L_FnInstr2:		set	1275	; Search for a substring from the beginning.
+L_FnInstr3:		set	1276	; Search for a substring from a supplied start.
+L_InstrFind:		set	1277	; Return a 1-based byte match or zero; empty needles do not match.
+; These string routines operate on AMOS bytes. The existing Unicode decision
+; does not by itself settle their legacy compatibility semantics.
+L_FnFlip:		set	1278	; Return a string with its bytes reversed.
+L_FnLen:		set	1279	; Return the stored string byte length.
+L_FnSpace:		set	1280	; Return a string of repeated spaces.
+L_FnString:		set	1281	; Repeat the first source byte.
+L_RString:		set	1282	; Allocate and fill a repeated-byte string.
+L_FnChr:		set	1283	; Return a one-byte string for a value from 0 to 255.
+L_FnTab:		set	1284	; Return a tab control byte as a string.
+L_FnCleft:		set	1285	; Return a cursor-left control byte as a string.
+L_FnCright:		set	1286	; Return a cursor-right control byte as a string.
+L_FnCup:		set	1287	; Return a cursor-up control byte as a string.
+L_FnCdown:		set	1288	; Return a cursor-down control byte as a string.
+L_FinChr:		set	1289	; Allocate and return a one-byte string.
+L_FnPenD:		set	1290	; Build a foreground-pen control string.
+L_FnPaperD:		set	1291	; Build a background-paper control string.
+L_FPn:			set	1292	; Validate and build the selected pen/paper control string.
+L_FnAt:			set	1293	; Build cursor-position controls for supplied coordinates.
+L_FnCMoveD:		set	1294	; Build relative cursor-movement control strings.
+L_FnRepeat:		set	1295	; Wrap a string in repeat controls.
+L_FnBorderD:		set	1296	; Wrap a string in border controls.
+L_FnZoneD:		set	1297	; Wrap a string in zone controls.
+L_FinRpt:		set	1298	; Build a string between the selected control sequences.
+L_FnLower:		set	1299	; Convert ASCII uppercase bytes to lowercase.
+L_FnUpper:		set	1300	; Convert ASCII lowercase bytes to uppercase.
+L_FnAsc:		set	1301	; Return the first byte's value, or zero for an empty string.
+L_FnBin1:		set	1302	; Format an integer as binary using automatic width.
+L_FnBin2:		set	1303	; Format an integer as binary using the supplied width.
+L_FnHex1:		set	1304	; Format an integer as hexadecimal using automatic width.
+L_FnHex2:		set	1305	; Format an integer as hexadecimal using the supplied width.
+L_BinHex:		set	1306	; Allocate and dispatch binary or hexadecimal formatting.
+; Interface dialogs use PUZZLE resources and DBL programs. Their native
+; representation and implementation remain subject to separate approval.
+L_Dia_WarmInit:		set	1307	; Clear the selected resource bank and dialog error state.
+L_InDialogOpen2:	set	1308	; Open a dialog with default variable count and buffer size.
+L_InDialogOpen3:	set	1309	; Open a dialog with the buffer size defaulted.
+L_InDialogOpen4:	set	1310	; Validate and open a dialog channel with supplied parameters.
+L_Dia_GoError:		set	1311	; Translate dialog status and enter the BASIC error handler.
+L_FnEDialog:		set	1312	; Return the last dialog error position.
+L_InDialogClose0:	set	1313	; Close all dialog channels.
+L_InDialogClose1:	set	1314	; Close a selected dialog channel.
+L_InDialogClr:		set	1315	; Clear a dialog channel's display state.
+L_InDialogFreeze0:	set	1316	; Freeze all dialog channels.
+L_InDialogFreeze1:	set	1317	; Freeze a selected dialog channel.
+L_InDialogUnFreeze0:	set	1318	; Unfreeze all dialog channels.
+L_InDialogUnFreeze1:	set	1319	; Unfreeze a selected dialog channel.
+L_InDialogUpdate2:	set	1320	; Update a dialog zone with optional values omitted.
+L_InDialogUpdate3:	set	1321	; Update a dialog zone with later values omitted.
+L_InDialogUpdate4:	set	1322	; Update a dialog zone with the last value omitted.
+L_InDialogUpdate5:	set	1323	; Dispatch a dialog-zone update with supplied values.
+L_FnDialogRun1:		set	1324	; Run a channel with no label or position supplied.
+L_FnDialogRun2:		set	1325	; Run a channel with a label and no position supplied.
+L_FnDialogRun4:		set	1326	; Run an Interface program with supplied channel, label and position.
+L_FnDialog:		set	1327	; Return a dialog channel's latest integer result.
+L_InVDialog:		set	1328	; Write a numeric dialog variable.
+L_FnVDialog:		set	1329	; Read a numeric dialog variable.
+L_InVDialogD:		set	1330	; Write a string dialog variable through the shared slot path.
+L_FnVDialogD:		set	1331	; Read a string dialog variable.
+L_FnRDialog2:		set	1332	; Read a numeric zone value using the default object selector.
+L_FnRDialog3:		set	1333	; Read a numeric zone value with a supplied object selector.
+L_FnRDialogD2:		set	1334	; Read a string zone value using the default object selector.
+L_FnRDialogD3:		set	1335	; Read a string zone value with a supplied object selector.
+L_FnZDialog:		set	1336	; Return the dialog zone at supplied coordinates.
+L_FnDialogBox1:		set	1337	; Run a temporary dialog with optional fields defaulted.
+L_FnDialogBox2:		set	1338	; Run a temporary dialog with a supplied numeric variable.
+L_FnDialogBox3:		set	1339	; Run a temporary dialog with numeric and string variables.
+L_FnDialogBox5:		set	1340	; Run a temporary dialog with supplied variables and position.
+L_InReadText1:		set	1341	; Load a text file and open the AMOS reader.
+L_InReadText3:		set	1342	; Open the reader with supplied title, address and length.
+L_IRText:		set	1343	; Set up the AMOS text/Hypertext reader.
+L_InResourceScreenOpen:	set	1344	; Open a screen using the selected resource graphics.
+L_InResourceBank:	set	1345	; Select the resource bank for dialog operations.
+L_Dia_GetPuzzle:	set	1346	; Resolve selected PUZZLE resource sections and defaults.
+L_Dia_GetDefault:	set	1347	; Resolve default resource graphics, messages and programs.
+L_InResourceUnpack:	set	1348	; Unpack a resource image onto the current screen.
+; AREXX's Amiga message ports have no direct Windows equivalent; a compatible
+; command surface and IPC transport remain deferred.
+L_FnArexxExist:		set	1349	; Test whether a named AREXX port exists.
+L_InArexxOpen:		set	1350	; Open and register a named AREXX port.
+L_FnArexx:		set	1351	; Poll message status: none, received or result requested.
+L_InArexxWait:		set	1352	; Wait for an AREXX message while checking control events.
+L_InArexxClose:		set	1353	; Close AREXX unless a received message remains unanswered.
+L_FnArexxD:		set	1354	; Read argument 0-15 from the pending AREXX message.
+L_InArexxAnswer1:	set	1355	; Answer with an error code and an empty result string.
+L_InArexxAnswer2:	set	1356	; Answer the pending message with a code and optional result.
+L_Arx_Close:		set	1357	; Close the port and fatally reply to pending/queued messages.
+L_Arx_Open:		set	1358	; Open AREXX support and its named message port.
+L_Arx_RegisterPort:	set	1359	; Find a named port and optionally create one.
+L_Arx_Message:		set	1360	; Poll for a message, retaining one until answered.
+; Custom menu behavior and its Windows representation remain deferred.
+; Both ON MENU ON and OFF set BitJump when callbacks exist in this source;
+; the resulting runtime effect requires verification.
+L_InOnMenuOn:		set	1361	; Set BitJump if ON MENU callbacks exist.
+L_InOnMenuOff:		set	1362	; Also set BitJump if ON MENU callbacks exist.
+L_InOnMenuDel:		set	1363	; Delete ON MENU callback storage.
+L_OMnEff:		set	1364	; Free and clear the ON MENU callback table.
+L_InMenuToBank:		set	1365	; Serialize the menu tree into a bank.
+L_InBankToMenu:		set	1366	; Replace the current menu tree from a bank.
+L_InMenuOn:		set	1367	; Enable menu processing if a tree exists.
+L_InMenuOff:		set	1368	; Disable menu processing.
+L_InMenuMouseOn:	set	1369	; Enable mouse operation for menus.
+L_InMenuMouseOff:	set	1370	; Disable mouse operation for menus.
+L_InMenuBase:		set	1371	; Set supplied root-menu coordinates.
+L_FnXMenu:		set	1372	; Return the selected menu node's X coordinate.
+L_FnYMenu:		set	1373	; Return the selected menu node's Y coordinate.
+L_FnChoice0:		set	1374	; Return and clear the pending choice.
+L_FnChoice1:		set	1375	; Return a stored choice at a specified menu depth.
+L_InMenuBar:		set	1376	; Set bar mode for the selected menu node.
+L_InMenuLine:		set	1377	; Select ordinary line mode for the node.
+L_InMenuTline:		set	1378	; Select total-width line mode for the node.
+L_InMenuMovable:	set	1379	; Allow whole-menu movement.
+L_InMenuStatic:		set	1380	; Prevent whole-menu movement.
+L_InMenuItemMovable:	set	1381	; Allow movement of the selected item.
+L_InMenuItemStatic:	set	1382	; Prevent movement of the selected item.
+L_InMenuActive:		set	1383	; Mark the selected item active.
+L_InMenuInactive:	set	1384	; Mark the selected item inactive.
+L_InMenuSeparate:	set	1385	; Set the selected item's separation flag.
+L_InMenuLink:		set	1386	; Clear the selected item's separation flag.
+L_InMenuCalled:		set	1387	; Mark the selected item as already called.
+L_InMenuOnce:		set	1388	; Clear the item's called state for one-time handling.
+L_InMenuCalc:		set	1389	; Calculate menu layout on the menu screen.
+L_MnNOp:		set	1390	; Raise the menu-not-open error.
+L_Start_Externes:	set	1391	; Start marker for external routines.
+L_Start_Menus:		set	1392	; Start marker for menu routines.
+L_MnGere:		set	1393	; Manage menu display, input and selection.
+L_MnEnd:		set	1394	; Close displayed menus and restore their backgrounds.
+L_MnEnd1:		set	1395	; Clear menu zones, stop the procedure and restore the screen.
+L_MnDEff:		set	1396	; Erase open menu levels down to the requested depth.
+L_MnEBranch:		set	1397	; Clear branch zones and restore backgrounds in reverse.
+L_MnCalc:		set	1398	; Calculate tree positions and assign menu zones.
+L_MnBranch:		set	1399	; Save the background and draw a branch with its zones.
+L_MnDraw:		set	1400	; Draw or measure a menu node and its objects.
+L_MnODraw:		set	1401	; Interpret an object stream to draw or calculate its bounds.
+L_MnODVar:		set	1402	; Free a menu object's procedure-local data.
+L_MnSave:		set	1403	; Save a clipped background rectangle for a menu node.
+L_MnRest:		set	1404	; Restore a node's saved background.
+L_MnSaDel:		set	1405	; Free a node's saved-background allocation.
+L_ObInkC:		set	1406	; Set the object's C/outline ink in RastPort state.
+L_ObInkB:		set	1407	; Set the RastPort background pen.
+L_ObInkA:		set	1408	; Set the RastPort foreground pen.
+L_ObWrite:		set	1409	; Set the graphics drawing mode.
+L_ObPat:		set	1410	; Set the menu object's drawing pattern.
+L_MnFind:		set	1411	; Validate menu parameters and find a node.
+L_MnIns:		set	1412	; Insert a node into the menu tree.
+L_MenuReset:		set	1413	; Restore default menu flags and settings.
+L_MnRaz:		set	1414	; Remove all menu nodes and disable menu processing.
+L_MnClearVar:		set	1415	; Register menu cleanup and default/error callbacks.
+L_MnEff:		set	1416	; Recursively remove a node and its branches.
+L_MnDel:		set	1417	; Unlink and delete a menu node.
+L_MnObjet:		set	1418	; Interpret an object-definition string into an object.
+L_MenuKeyExplore:	set	1419	; Explore the menu tree for matching keys.
+L_End_Menus:		set	1420	; End marker for menu routines.
+L_Start_FSel:		set	1421	; Start marker for file-selector routines.
+L_Dsk.FileSelector:	set	1422	; Run the AMOS file selector.
+L_End_FSel:		set	1423	; End marker for file-selector routines.
+; Amiga task creation and frame-wait mechanisms require separate Windows
+; compatibility review; these entries do not select a replacement.
+L_CreateTask:		set	1424	; Create an Amiga task with an entry point and stack.
+L_LEd_Init:		set	1425	; Initialize line-editor state, buffer and limits.
+L_LEd_Loop:		set	1426	; Process line editing until an exit condition.
+L_LEd_New:		set	1427	; Replace the current editable line within its limit.
+L_LEd_Print:		set	1428	; Redraw the current editable line.
+L_LEd_CuStoppe:		set	1429	; Stop the real or simulated editor cursor.
+L_LEd_CuMarche:		set	1430	; Start the real or simulated editor cursor.
+L_LEd_FauCu:		set	1431	; Control sequence for the simulated cursor.
+L_LEd_Lettre:		set	1432	; Test whether D0 contains an ASCII letter or digit.
+L_Dia_WaitMul:		set	1433	; Yield by waiting for the next graphics frame boundary.
+; Dialog/PUZZLE representation and Windows adaptation remain deferred.
+L_Start_Dialogs:	set	1434	; Start marker for dialog routines.
+L_Dia_OpenChannel:	set	1435	; Allocate and initialize a dialog channel.
+L_Dia_GetBuffer:	set	1436	; Allocate aligned temporary space in the channel buffer.
+L_Dia_SetBuffer:	set	1437	; Save the current temporary-buffer position.
+L_Dia_Active:		set	1438	; Validate and activate the dialog screen and window.
+L_Dia_ReActive:		set	1439	; Restore the previous edit/window and screen state.
+L_Dia_ClearVar:		set	1440	; Register dialog cleanup and automatic test callbacks.
+L_Dia_CloseChannels:	set	1441	; Close every dialog channel.
+L_Dia_CloseChannel:	set	1442	; Erase and close a channel by number.
+L_Dia_CloseA0:		set	1443	; Free a channel's copied program and remove its list node.
+L_Dia_RunQuick:		set	1444	; Open, run and close a temporary dialog channel.
+L_Dia_Update:		set	1445	; Update a dialog zone using supplied parameters.
+L_Dia_RunProgram:	set	1446	; Run a channel's Interface program from a selected label.
+L_Dia_GetLabel:		set	1447	; Find a dialog label and return its program offset.
+L_Dia_FreezeChannels:	set	1448	; Freeze or unfreeze all dialog channels.
+L_Dia_FreezeChannel:	set	1449	; Freeze or unfreeze a channel by number.
+L_Dia_FrzA0:		set	1450	; Set or clear the freeze flag on a channel structure.
+L_Dia_EffChannel:	set	1451	; Erase a channel's displayed dialog by number.
+L_Dia_EffChanA0:	set	1452	; Erase a channel's dialog windows and zones if required.
+L_Dia_GetVariable:	set	1453	; Resolve a channel variable's address.
+L_Dia_GetZone:		set	1454	; Find the channel's zone at supplied coordinates.
+L_Dia_GetValue:		set	1455	; Read a dialog zone's value and type.
+L_Dia_GetZoneAd:	set	1456	; Find a numbered zone occurrence in a channel.
+L_Dia_SetVFlags:	set	1457	; Expand packed flag bits into channel variable values.
+L_Dia_GetVFlags:	set	1458	; Pack variable truth values into flag bits.
+L_Dia_GetReturn:	set	1459	; Read and consume a channel's return parameter.
+L_Dia_RScOpen:		set	1460	; Open a screen from resource graphics and parameters.
+L_Dia_Instr:		set	1461	; Table of Interface instruction tokens.
+L_Dia_FTokens:		set	1462	; Included binary table of Interface function tokens.
+L_Dia_Loop:		set	1463	; Interpret and dispatch an Interface program.
+L_Dia_Evalue:		set	1464	; Evaluate an Interface expression.
+L_Dia_FDecimal:		set	1465	; Convert an integer to a decimal Interface string.
+L_Dia_StDebut:		set	1466	; Start a dialog string record in the temporary buffer.
+L_Dia_StFini:		set	1467	; Finalize string lengths and advance the aligned buffer.
+L_Dia_EdEnd:		set	1468	; Delete an edit zone's dialog window.
+L_Dia_EdActive:		set	1469	; Activate an edit window and restart its cursor.
+L_Dia_EdOn:		set	1470	; Activate the window belonging to an edit zone.
+L_Dia_EdInactive:	set	1471	; Stop an edit zone's cursor.
+L_Dia_WActive:		set	1472	; Activate a dialog window if it is not already active.
+L_Dia_WiZero:		set	1473	; Reset paper/pen state for window clearing.
+L_Dia_TxActive:		set	1474	; Activate a hypertext zone's window.
+L_Dia_TxEnd:		set	1475	; Delete a hypertext zone's window.
+L_Dia_TxDraw:		set	1476	; Draw the visible page of hypertext lines.
+L_Dia_TxAff:		set	1477	; Render one hypertext source line.
+L_Dia_TxAffActive:	set	1478	; Render an active word in a hypertext line.
+L_Dia_LiActive:		set	1479	; Activate a list zone's window.
+L_Dia_LiEnd:		set	1480	; Delete a list zone's window.
+L_Dia_LiDraw:		set	1481	; Draw the visible page of list items.
+L_Dia_LiAff:		set	1482	; Render one list item.
+L_Dia_SlDraw:		set	1483	; Draw a dialog slider and restore the drawing mode.
+L_Dia_BtDraw:		set	1484	; Invoke a dialog button's custom draw routine if present.
+L_Dia_GetRout:		set	1485	; Locate a bracketed Interface routine, or return an empty offset.
+L_Dia_EndP:		set	1486	; Find the end of a nested bracketed routine.
+L_Dia_ZUpdate:		set	1487	; Update matching zones other than the current active zone.
+L_Dia_ZoChange:		set	1488	; Invoke an active zone's change routine if present.
+L_Dia_GetChannel:	set	1489	; Find a dialog channel by number.
+L_Dia_AutoTest:		set	1490	; Automatically test up to 127 dialog channels.
+L_Dia_AutoTest2:	set	1491	; Test channels up to a supplied limit and freeze on error.
+L_Dia_Tests:		set	1492	; Perform one input and animation pass over dialog objects.
+L_Dia_GetMouseZone:	set	1493	; Convert mouse coordinates and find the dialog zone under them.
+L_Dia_GetZ:		set	1494	; Find an active dialog zone at screen coordinates.
+L_Dia_EdFirst:		set	1495	; Search for and activate the first edit zone.
+L_Dia_EdNext:		set	1496	; Search for and activate the next edit zone.
+L_EdaLoop:		set	1497	; Scan dialog records for an edit zone and activate it.
+L_Dia_OBuffer:		set	1498	; Report dialog working-buffer overflow.
+L_Dia_NPar:		set	1499	; Report an invalid dialog parameter count.
+L_Dia_Fonc:		set	1500	; Report an illegal dialog function call.
+L_Dia_Synt:		set	1501	; Report a dialog syntax error.
+L_Dia_Er:		set	1502	; Save the dialog error position and quit interpretation.
+L_Dia_Quit:		set	1503	; Restore interpreter state and return the dialog error.
+; Byte-oriented character classification must be revisited for Unicode;
+; dialog parsing and number-format compatibility remain design questions.
+L_Dia_Chr:		set	1504	; Read and classify an Interface program character.
+L_Dia_FChif:		set	1505	; Parse a decimal, binary or hexadecimal number.
+L_Dia_ChrC:		set	1506	; Read a byte and subtract ASCII '0' for digit parsing.
+L_Dia_DecToAsc:		set	1507	; Write a signed integer as decimal ASCII.
+L_Bt_InitList:		set	1508	; Initialize a list of buttons, optionally drawing them.
+L_Bt_Init:		set	1509	; Initialize a button, its position and interaction zone.
+L_Bt_End:		set	1510	; Remove a button's interaction zone.
+L_Bt_Gere:		set	1511	; Handle mouse input for a list of buttons.
+L_Bt_CChange:		set	1512	; Dispatch the configured button-change callback.
+L_Bt_CPos:		set	1513	; Dispatch the configured button-position callback.
+L_Bt_CDraw:		set	1514	; Dispatch the configured button-draw callback.
+L_Bt_Call:		set	1515	; Dispatch a selected button callback through its table.
+L_Sl_Init:		set	1516	; Initialize a slider and its interaction zone.
+L_Sl_Call:		set	1517	; Dispatch an optional slider callback.
+L_Sl_Clic:		set	1518	; Handle slider mouse interaction and callbacks.
+L_Sl_Draw:		set	1519	; Draw a slider using active or inactive colors.
+L_Dia_NoMKey:		set	1520	; Wait until the left mouse button is released.
+L_Dia_ClearKey:		set	1521	; Clear pending keyboard input and the saved last key.
+L_Dia_Patch:		set	1522	; Call the optional screen-copy patch if installed.
+L_End_Dialogs:		set	1523	; End marker for dialog routines.
+; ScCopy stores a destination screen descriptor where Dia_ScCopy stores a
+; bitplane-pointer array; the runtime effect needs verification.
+L_ScCopy:		set	1524	; Copy a rectangle between screens using the shared copy path.
+L_Dia_ScCopy:		set	1525	; Copy within the dialog screen using dialog base offsets.
+L_UnPack_Screen:	set	1526	; Open a screen and unpack a packed screen picture.
+L_UnPack_Bitmap:	set	1527	; Unpack a packed bitmap onto a destination screen.
+L_LongToDec:		set	1528	; Format a signed long as proportional decimal ASCII.
+L_LongToAsc:		set	1529	; Format a signed long as decimal ASCII with width options.
+L_LongToHex:		set	1530	; Format a long as dollar-prefixed hexadecimal ASCII.
+L_LongToBin:		set	1531	; Format a long as percent-prefixed binary ASCII.
+; Conversion edge cases, precision and Unicode/regional formatting require
+; compatibility review; these original byte-oriented routines are not a design.
+L_FFP2Ieee:		set	1532	; Convert Motorola FFP single to IEEE single in D0.
+L_Ieee2FFP:		set	1533	; Convert IEEE single to FFP, with boundary handling.
+L_Sp2Dp:		set	1534	; Convert IEEE single in D0 to double in D0/D1.
+L_Dp2Sp:		set	1535	; Convert IEEE double in D0/D1 to single, handling range limits.
+L_AscToFloat:		set	1536	; Parse ASCII floating-point text into FFP single precision.
+L_FloatToAsc:		set	1537	; Format FFP single precision as ASCII using supplied flags.
+L_AscToDouble:		set	1538	; Parse ASCII floating-point text into IEEE double precision.
+L_DoubleToAsc:		set	1539	; Format an IEEE double as ASCII using the shared converter.
+L_End_Externes:		set	1540	; End marker for external routines.

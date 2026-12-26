@@ -1,0 +1,370 @@
+- General
+
+-- src for a BASIC language programming environment with a related compiler implementation
+
+-- Code targets Motorola 68000 based AMIGA computers running AMIGA OS 2.0
+
+-- Only Motorola 68000 assembler used for all src
+
+-- Code seems to be from around 1988-1992 (my estimate) 
+
+-- Target code is created using two separate versions of HiSoft Devpac compiler
+
+	GenAm v2.14 (C) HiSoft 1985,88
+	GenAm 3.02 (20.2.92) (C) HiSoft 1985-92
+
+-- Direct compile to executable hunks so no linking required (even for library code)	
+
+
+- References
+
+-- Retro Commodore Amiga getting started with Motorola 64k assemblers
+--- https://youtu.be/74aN0nNvXhs  
+
+-- AMOS Professional and Compiler 2 0 setup on a Amiga emulator
+--- https://youtu.be/YNZ3eqVNU9M 
+
+-- Building Amiga AMOS Professional and compiler 2 0 from original source
+---  https://youtu.be/NeZGQh0zv8c 
+
+-- Compile tooling
+--- https://github.com/AOZ-Studio/AMOS-Professional-Official
+--- https://github.com/makeandbreak/AMOS-Professional-Tooling
+	AMOS Professional 2.0 Windows compile tools 20240723.zip
+	AMOS Professional 2.0 Windows compile src patch 20240723.dif
+--- https://gitforwindows.org/
+	C:\Program Files\Git\usr\bin\patch.exe
+
+-- https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf
+
+-- AMOS src 
+--- https://github.com/AOZ-Studio/AMOS-Professional-Official
+
+
+- Environment
+
+-- Custom tools in c-folder converted from *.AMOS to *.py (Python3) 
+
+These are verification tools not needed to build binaries and one tool to
+handle file based Hunk block copying.
+
+--- Get_Chunk
+  
+...\AMOS\AMOS-Professional-Official-master\c\Get_Chunk.AMOS
+...\AMOS\AMOS-Professional-Official-master-Build on Windows\c\Get_Chunk.py
+
+Called from 
+
+...\AMOS\AMOS-Professional-Official-master-Build on Windows\adata.cmd
+
+...
+python c\Get_Chunk.py CopyToAMIGA\RAM\Editor_Config.o CopyToAMIGA\AMOS_Pro\Tutorial\Extra_Configs\Editor_Config.Backup 	
+...
+
+
+- Hunk type
+
+...\AMOS\AMOS-Professional-Official-master-Build on Windows\CopyToAMIGA\RAM\Editor_Config.o
+
+https://en.wikipedia.org/wiki/Amiga_Hunk#:~:text=Hunk%20is%20the%20executable%20file,was%20originally%20defined%20by%20MetaComCo.
+
+HUNK_HEADER	1011	3F3    This is correct comparing to original file
+
+- Encoding of integer numbers Motorola vs. Intel 
+
+For example, let's consider a 32-bit integer value with 
+the hexadecimal representation "0x12345678". 
+
+In big-endian (Motorola):
+
+format, it is stored in memory as:
+
+Address:    0x1000    0x1001    0x1002    0x1003
+Value:      0x12      0x34      0x56      0x78        
+
+In little-endian (Intel):
+
+Address:    0x1000    0x1001    0x1002    0x1003
+Value:      0x78      0x56      0x34      0x12      
+Value(DEC): 120       86        52        18
+
+      Word: 0x5678              0x1234
+       DEC: 22 136              4 660
+            120+256*86=22 136   52+256*18=4 660
+
+ Long word: 0x12345678
+       DEC: 305 419 896
+            22136+65536*4660=305 419 896 
+
+
+- Amiga script files converted to .cmd files 
+
+...\AMOS\AMOS-Professional-Official-master-Build on Windows\aall.cmd
+
+Just a standard script file
+
+...\AMOS\AMOS-Professional-Official-master-Build on Windows\alib.cmd
+
+Verification tools are run.
+
+Compile options documented here
+devpac to be compatible with old compiler syntax
+"hunkexe" is always used even when creating a 'library file'
+Only vasm used as "hunkexe" output
+For this module "nocase" must be used but not true for others
+Warning are ignored as we assume no change has happened "w"
+You can create a cross reference listing for any compile with "L"
+
+Working files are removed.
+
+- All generated files are stored in a temporary structure before being copied to Amiga 
+
+...\AMOS\AMOS-Professional-Official-master-Build on Windows\CopyToAMIGA
+
+Copying done by AMIGA script on target AMIGA:
+
+...\AMOS\AMOS-Professional-Official-master-Build on Windows\CopyToAMIGA\CopyToAMIGAAndTest
+
+cd to directory on AMIGA 
+
+execute CopyToAMIGAAndTest
+
+Test run on AMIGA will run from above script
+
+CompileTests
+ 
+- So why ar warnings ignored?
+
+Warnings are just that warnings. I warning only turns into a 
+"Error" if the compiler action taken to handle the warning has
+a measurable and negative impact on the end resulting object 
+code.
+
+Most warning can be safely ignored. I would argue in this specific
+code base until otherwise proven.
+
+There are a few options we can consider:
+
+1. Disable all warnings "-w"
+2. Disable specific warnings "-nowarn=<n>" <n>=is the warning number
+3. Correct all offending issues in the src
+
+This is a escalation tree that should be decided on based on
+testing. 
+
+So the initial phase will use "Disable all warnings" until some
+indication is seen that specific warnings are the background 
+for issues uncovered during testing.
+
+Directly jumping to 3 in my experience may in most likelihood 
+cause interesting and difficult to identify and fix side-effects.
+
+Examples:
+
+warning 1007 in line 7097 of "+lib.s": garbage at end of line
+>Forms		dc.b 	"ILBM"		0
+...
+warning 2018 in line 25172 of "+lib.s": double registers in list
+>	movem.l	a2-a2/d2-d7,-(sp)
+
+warning 58 in line 110 of "+lib.s": data has been auto-aligned
+>	dc.w L_Nul,L_FnNull   			//$01$03$05$00
+
+... This is cool :)
+
+warning 2061 in line 26670 of "+lib.s": division by zero
+>L284F4	DIVU	#0,D7
+
+- How was case sensitivity (-nocase or not) addressed?   
+
+vasm is strictly case sensitive by default here are some examples:
+
+	"lflash" is actually defined as "LFlash"  
+	"CLEAR" is actually defined as "Clear"  
+	"PUBLIC" is actually defined as "Public"  
+	"CHIP" is actually defined as "Chip"  
+
+Plain error usually like this:
+
+	Error 21: +W.o (CODE+0x2): Reference to undefined symbol Startall.  
+
+But can cause more complicated cascading equ issue:
+
+      "BlLong" is actually defined as 
+	BlLong:	equ	__Rs
+      where __Rs should be __RS 
+
+Used option -nocase to avoid these errors.
+
+-- An example of a permanent label error that vasm could not resolve 
+
+error 75 in line 1328 of "+ILib.s": label < RunErrExt .skip> redefined
+        included from line 1739 of "+lib.s"
+>.skip  cmp.w   #1000,d0                * Edit / Direct?
+
++ILib.s (fixed with added suffix in brackets)
+...
+	beq.s	.Skip[_a]
+	clr.b	ErrorRegs(a5)
+	movem.l	ErrorSave(a5),d6-d7
+.Skip[_a]
+...
+
+	beq.s	.skip[_b]
+	cmp.w	d1,d0
+	bcs	rErr1
+.skip[_b]	cmp.w	#1000,d0		* Edit / Direct?
+...
+
+There where only two of these errors reported.
+
+- Cases of incomplete opcode definitions
+
+fatal error 2035 in line 549 of "+B.s": illegal opcode extension
+>       bne.    .Lim1
+
+Needs to be bne.s. Why this is not a error also for Amiga Devpac 
+is a mystery.
+
+Only one instance of this error reported.
+
+- Cases of op-code differences in produced binary output 
+
+Generated byte code:
+
+C4         7C    
+1100 0100  0111 1100
+
+1100 	Fixed for instruction
+010     Register D2
+001     Opmode  Word
+111     Effective address - Mode       #<data>
+100     Effective address - Register
+
+One of 10 examples
+
+00:0000628C C47C000F        	  3810: 	and.w	#$000F,d2
+
+Original byte code:
+
+02        42
+000 0010  0100 0010
+
+Description: Performs an AND operation of the source operand with the destination
+operand and stores the result in the destination location. The size of the operation can
+be specified as byte, word, or long. The contents of an address register may not be
+used as an operand. 
+
+This is similar to this:
+
+00:000176E4 024207FF        	 27684: 	ANDI.W	#$7FF,D2
+
+Description: Performs an AND operation of the immediate data with the destination
+operand and stores the result in the destination location. The size of the operation can
+be specified as byte, word, or long. The size of the immediate data matches the
+operation size.
+
+- Cases of incorrect opcode extensions being used
+
+cmp.s	#" ",d0
+	
+should be
+
+cmp.b	#" ",d0
+
+Only two instances of this.     
+
+- Incorrect size used for operations on the SR and CCR
+
+All operations to the SR and CCR are word-size operations. For all CCR operations, the
+upper byte is read as all zeros and is ignored when written, despite privilege mode.
+
+Example:
+
+...
+	MOVE.B	#$10,CCR
+...
+
+Should be:
+
+...
+	MOVE.W	#$10,CCR
+...
+
+
+- Total build process time is under a minute
+
+If You would remove usage of the verification only tools in "c" 
+folder You would cut down the build time even further.
+
+- Testing
+
+File copy backup taken of clean setup before test.
+  Insure emulator is shut down
+  Backup folder C:\Users\<user id>\FS-UAE
+  Start emulator	
+
+Run full build on Windows
+
+Install and run test on AMIGA (CopyToAMIGAAndTest)
+
+Test started AMOS editor and compiler
+
+- CopyToAMIGA folder
+
+│   CompileTests
+│   CopyToAMIGAAndTest
+│
+├───AMOS_Pro
+│   │   AMOSPro
+│   │   AMOSPro_Interpreter_Config
+│   │
+│   ├───APSystem
+│   │       AMOS.library
+│   │       AMOSPro.Lib
+│   │       AMOSPro_Compact.Lib
+│   │       AMOSPro_Compiler.Lib
+│   │       AMOSPro_Editor
+│   │       AMOSPro_Editor_Config
+│   │       AMOSPro_IOPorts.Lib
+│   │       AMOSPro_Monitor
+│   │       AMOSPro_Music.Lib
+│   │       AMOSPro_Request.Lib
+│   │       APCmp
+│   │       Compiler.Lib
+│   │       Header_Backstart.Lib
+│   │       Header_CLI.Lib
+│   │
+│   └───Tutorial
+│       └───Extra_Configs
+│               Editor_Config.Backup
+│               Interpreter_Config.Backup
+│
+├───c
+│       Check_CLib.AMOS
+│       Get_Chunk.AMOS
+│       Library_Digest.AMOS
+│       Make_Labels.AMOS
+│       Make_Toktable.AMOS
+│
+├───LIBS
+│       AMOS.library
+│
+├───RAM
+│       Compiler_Config.o
+│       Editor_Config.o
+│       Interpreter_Config.o
+│
+└───s
+        AMOSPro_Compiler_Config
+        AMOSPro_Interpreter_Config
+
+
+
+
+
+
+
+
+
+

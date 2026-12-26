@@ -1,0 +1,3882 @@
+; ______________________________________________________________________________
+; ..............................................................................
+; ...................................................................2222222....
+; ................................................................22222222220...
+; ...................................................222........222222.....222..
+; ..............................................2202222222222..22000............
+; ..................................22000.....20222222222200000200002...........
+; .................................2002202...2222200222.220000000200000000022...
+; ....................220002......22222200..2200002.......2200000...20000000000.
+; ....................22222202....2220000022200000..........200002........200000
+; .....200000.........2222200000222200220000000002..........200002........20000.
+; .....00222202........2220022000000002200002000002........2000002000020000000..
+; ....2222200000.......220002200000002.2000000000000222222000000..2000000002....
+; ....220000200002......20000..200002..220000200000000000000002.......22........
+; ...2220002.220000 2....220002...22.....200002..0000000000002...................
+; ...220000..222000002...20000..........200000......2222........................
+; ...000000000000000000..200000..........00002..................................
+; ..220000000022020000002.200002.........22.......______________________________
+; ..0000002........2000000220022.................|
+; .200000............2002........................| AMOSPro Version 2
+; .200002........................................| Loader general
+; 220002.........................................|______________________________
+; ______________________________________________________________________________
+;
+;  Published under the MIT Licence
+;
+;  Copyright (c) 1992 Europress Software
+;  Copyright (c) 2020 Francois Lionet
+;
+;  Permission is hereby granted, free of charge, to any person
+;  obtaining a copy of this software and associated documentation
+;  files (the "Software"), to deal in the Software without
+;  restriction, including without limitation the rights to use,
+;  copy, modify, merge, publish, distribute, sublicense, and/or
+;  sell copies of the Software, and to permit persons to whom the
+;  Software is furnished to do so, subject to the following
+;  conditions:
+;
+;  The above copyright notice and this permission notice shall be
+;  included in all copies or substantial portions of the Software.
+;
+;  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+;  EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+;  OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+;  NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+;  HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+;  WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+;  ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR
+;  THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+;
+; ______________________________________________________________________________
+;
+		Include "+AMOS_Includes.s"
+		Include "+Version.s"
+; ______________________________________________________________________________
+
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 	ROUTINES DE FIN / ROUTINES INTERNES
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+; Amiga assembly directive that declares a named code section
+; Format: SECTION "[Section name]", [Section Type]
+	SECTION	"E",CODE
+; - - - - - - - - - - - - -
+
+; Memory location "Hunk_1" with a jump to "Cold_Start" 
+Hunk_1	jmp	Cold_Start
+
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 	FIN DE L'INITIALISATION : ENLEVE LE HUNK INIT!
+; 	END OF INITIALIZATION: REMOVE THE INIT HUNK!
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+Init_Fin
+; - - - - - - - - - - - - -
+
+; Enleve le hunk init
+; Remove the initialization hunk.
+; ~~~~~~~~~~~~~~~~~~~
+	lea	Hunk_1-8(pc),a0		; Address the first hunk's allocation header
+	lea	Hunk_2-8,a1		; Address the initialization hunk's allocation header
+	move.l	4(a1),4(a0)		; Deconnecte le hunk 2 / Bypass it in the segment chain
+	move.l	(a1),d0			; Libere la memoire / Get the allocation size
+	move.l	$4.w,a6			; Load the Exec library base
+; _LVOFreeMem()
+;   Library name: exec.library
+;   Short description: Free a memory allocation
+;   C declaration: void FreeMem(APTR memoryBlock, ULONG byteSize);
+;   Assembler register usage: FreeMem(memoryBlock, byteSize)
+;                                         A1          D0
+;   Input clarifications: memoryBlock - initialization hunk allocation base
+;   Results: none
+	jsr	_LVOFreeMem(a6)		; Free the initialization hunk
+
+; Ouvre une structure programme
+; Create a program structure.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	move.l	PI_DefSize(a5),d0	; Structure programme / Pass the default text-buffer size
+	JJsr	L_Prg_NewStructure	; Create the program structure and its text buffer
+	move.l	d0,a6			; Save the returned address; MOVEA does not change flags
+	beq	TheEnd_OOMem		; Use the returned flags to report allocation failure
+
+; Charge AUTOEXEC.AMOS ou le programme voulu
+; Load AUTOEXEC.AMOS or the selected program.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	moveq	#-2,d0			; Pas d'ecran de fond / Request default setup without a screen
+	JJsr	L_Prg_New		; Reset the program and apply defaults
+	moveq	#-1,d0			; Toujours adapter / Always adapt the text-buffer size
+	JJsr	L_Prg_Load		; Load the previously selected program name
+	bne	.NoProg			; Enter the editor path if loading fails
+	moveq	#-1,d0			; Semi Init Graphique / Select PRUN execution mode
+	lea	RunErr_RunOnly,a1	; En cas d'erreur / Pass the run-only error handler
+	sub.l	a2,a2			; Do not pass test-time display patches
+	JJsr	L_Prg_RunIt		; Revient si out of memory! / Start the program
+
+; Pas de programme: on se branche � l'editeur
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; Enter the editor after a load failure or if the run call returns.
+.NoProg	jsr	Sys_VerInstall		; Verification de l'installation / Check the installation
+	beq	TheEnd_Install		; Abort if the check fails
+	jsr	Edit_Load		; Charge l'editeur / Load the editor
+	bne.s	TheEnd_Editor		; Abort if loading fails
+	moveq	#-1,d0			; DefRun normal / Request normal default setup
+	JJsr	L_Prg_New		; Reset the program and apply defaults
+	moveq	#-1,d0			; Titre / Pass -1 to the editor initializer
+	JJsr	L_Ed_Cold		; Initialize the editor
+	bne.s	TheEnd_Editor		; Abort if initialization fails
+	jsr	WOption			; Affiche ou non! / Apply the Workbench display option
+	JJsr	L_Ed_Title		; Le titre / Show the editor title
+	JJmp	L_Ed_Loop		; Branche � la boucle / Enter the editor loop
+
+; 	Message d'erreur panique residents
+; 	Resident panic error messages.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+TheEnd_Editor
+	lea	Panic_Editor(pc),a0	; Cannot load editor / Select the editor error message
+	bra	TheEndMm		; Save the message and enter cleanup
+TheEnd_OOMem
+	lea	Panic_OOMem(pc),a0	; Out of memory / Select the allocation error message
+	bra	TheEndMm		; Save the message and enter cleanup
+TheEnd_Install
+	lea	Panic_Install(pc),a0	; Select the installation error message
+	bra	TheEndMm		; Save the message and enter cleanup
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	SORTIE GENERALE
+;	GENERAL EXIT
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+TheEndMm
+	move.l	a0,Panic		; Save the supplied panic message
+TheEnd					; Direct entry keeps the existing panic message
+
+	tst.b	Sys_LibStarted(a5)	; Has library setup reached the started stage?
+	beq	.Nolib			; Skip library-dependent cleanup if not
+
+; Les librairies sont demarrees
+; The library setup has started.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	lea	Sys_EndRoutines(a5),a1	; Les routines ajoutees / Address the registered end routines
+	SyCall	CallRoutines		; Call the registered routines
+
+	JJsr	L_CloAll		; Fichiers, imprimante / Close open files
+	JJsr	L_PRT_Close		; Close the printer
+	JJsr	L_Equ_Free		; Free equate data
+
+	JJsr	L_Includes_Clear	; Les includes du dernier programme / Clear the last program's includes
+
+	tst.l	Edit_Segment(a5)	; Arrete l'editeur / Is the editor loaded?
+	beq.s	.NEd			; Skip editor shutdown if not
+	JJsr	L_Ed_End		; Shut down the editor
+.NEd
+
+	move.l	Edt_List(a5),d1		; Les structures EDT restantes / Get the remaining editor structures
+	beq.s	.EdtX			; en cas de KILL editor / Skip if the list is empty
+.ExtL	move.l	d1,a1			; Address the current editor structure
+	move.l	Edt_Next(a1),d1		; Save the next structure address
+	move.l	#Edt_Long,d0		; Pass the structure size
+	SyCall	MemFree			; Free the current structure
+	tst.l	d1			; Is there another structure?
+	bne.s	.ExtL			; Continue through the list
+
+.EdtX	move.l	Prg_List(a5),d0		; Les structure PRG restantes / Get the remaining program structures
+	beq.s	.PrgX			; Skip if the list is empty
+.PrgL	move.l	d0,a6			; Pass the current program structure
+	JJsr	L_Prg_DelStructure	; Delete the structure and its associated resources
+	move.l	Prg_List(a5),d0		; Get the new list head
+	bne.s	.PrgL			; Continue until the list is empty
+.PrgX
+	bsr	Edit_Free		; Enleve l'editeur / Free the editor
+	bsr	Mon_Free		; Enleve le moniteur + banque / Free the monitor and its banks
+	bsr	EffFSel			; Enleve la resource file selector / Free the file-selector resource
+	bsr	EffMouse		; Enleve la souris / Free the mouse resource
+	JJsr	L_WB_Open		; Ouvre le WB en fond / Open Workbench in the background
+	bsr	Libraries_Stop		; STOP les librairies / Call extension stop routines
+.Nolib
+
+; Partie non dependantes des librairies
+; Cleanup outside the library-started guard.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	bsr	D_Close			; Ferme le dernier fichier... / Close the last system file if open
+
+	tst.b	Sys_WStarted(a5)	; Arrete W.Lib / Was the AMOS system started?
+	beq.s	.Skip0			; Skip its shutdown if not
+	move.l	Sys_WAd(a5),a0		; Get the AMOS library entry address
+	jsr	4(a0)			; Call its system shutdown entry
+.Skip0
+	lea	Sys_Messages(a5),a0	; Enleve config interpreteur / Address the configuration allocation
+	jsr	A5_Free			; Free it if present
+	lea	PathAct(a5),a0		; Enleve pathact / Address the path allocation
+	jsr	A5_Free			; Free it if present
+	move.l	AdrIcon(a5),d0		; Enleve l'icone / Get the disk object
+	beq.s	.SkipI			; Skip if no object was loaded
+	move.l	d0,a0			; Pass the disk object
+	move.l	IconBase(a5),a6		; Load the icon library base
+; _LVOFreeDiskObject()
+;   Library name: icon.library
+;   Short description: Free a disk object
+;   C declaration: void FreeDiskObject(struct DiskObject *diskobj);
+;   Assembler register usage: FreeDiskObject(diskobj)
+;                                               A0
+;   Input clarifications: diskobj - object obtained from icon.library
+;   Results: none
+	jsr	-90(a6)			; Free the disk object
+.SkipI
+	move.l	$4.w,a6			; Ferme icon.library / Load the Exec library base
+	move.l	IconBase(a5),d0		; Get the icon library base
+	beq.s	.Skip1			; Skip if it was not opened
+	move.l	d0,a1			; Pass the icon library base
+; _LVOCloseLibrary()
+;   Library name: exec.library
+;   Short description: Release an opened library
+;   C declaration: void CloseLibrary(struct Library *library);
+;   Assembler register usage: CloseLibrary(library)
+;                                              A1
+;   Input clarifications: library - library base returned by OpenLibrary
+;   Results: none
+	jsr	_LVOCloseLibrary(a6)	; Close the icon library
+.Skip1
+	move.l	FloatBase(a5),d0	; Ferme les librairies mathematiques / Get the float library base
+	beq.s	.SkipM1			; Skip if it was not opened
+	move.l	d0,a1			; Pass the float library base
+; _LVOCloseLibrary()
+;   Library name: exec.library
+;   Short description: Release an opened library
+;   C declaration: void CloseLibrary(struct Library *library);
+;   Assembler register usage: CloseLibrary(library)
+;                                              A1
+;   Input clarifications: library - the float library base
+;   Results: none
+	jsr	_LVOCloseLibrary(a6)	; Close the float library
+.SkipM1	bsr	Math_Close		; Close any other opened math libraries
+
+	bsr	Libraries_Free		; Libere les librairies / Free the loaded libraries and size tables
+
+	move.l	Sys_WAd(a5),a0		; Enleve AMOS.Library / Get the AMOS library entry address
+	jsr	16(a0)			; End its system-function access
+	move.l	DosBase(a5),a6		; Load the DOS library base
+	move.l	Sys_WSegment(a5),d1	; Pass the saved AMOS segment list
+; _LVOUnLoadSeg()
+;   Library name: dos.library
+;   Short description: Unload a segment list
+;   C declaration: void UnLoadSeg(BPTR segList);
+;   Assembler register usage: UnLoadSeg(segList)
+;                                         D1
+;   Input clarifications: segList - BPTR returned by LoadSeg
+;   Results: none
+	jsr	_LVOUnLoadSeg(a6)	; Unload the AMOS library segment
+
+	move.l	DosBase(a5),a3		; Affiche le message d'erreur / Pass the DOS library base
+	move.l	T_IntBase(a5),a4	; Pass the Intuition library base
+	move.l	Sys_Message(a5),d7	; Pass the Workbench startup message, if present
+	bsr	Panic_Message		; Display the panic message if one is set
+
+	move.l	$4.w,a6			; Ferme graphics.library / Load the Exec library base
+	move.l	T_GfxBase(a5),d0	; Get the graphics library base
+	beq.s	.SkipG			; Skip if it was not opened
+	move.l	d0,a1			; Pass the graphics library base
+; _LVOCloseLibrary()
+;   Library name: exec.library
+;   Short description: Release an opened library
+;   C declaration: void CloseLibrary(struct Library *library);
+;   Assembler register usage: CloseLibrary(library)
+;                                              A1
+;   Input clarifications: library - the graphics library base
+;   Results: none
+	jsr	_LVOCloseLibrary(a6)	; Close the graphics library
+.SkipG
+	move.l	DosBase(a5),a1		; dos / Pass the DOS library base
+; _LVOCloseLibrary()
+;   Library name: exec.library
+;   Short description: Release an opened library
+;   C declaration: void CloseLibrary(struct Library *library);
+;   Assembler register usage: CloseLibrary(library)
+;                                              A1
+;   Input clarifications: library - the DOS library base
+;   Results: none
+	jsr	_LVOCloseLibrary(a6)	; Close DOS
+	move.l	T_IntBase(a5),a1	; Intuition / Pass the Intuition library base
+; _LVOCloseLibrary()
+;   Library name: exec.library
+;   Short description: Release an opened library
+;   C declaration: void CloseLibrary(struct Library *library);
+;   Assembler register usage: CloseLibrary(library)
+;                                              A1
+;   Input clarifications: library - the Intuition library base
+;   Results: none
+	jsr	_LVOCloseLibrary(a6)	; Close Intuition
+
+	move.l	Sys_Message(a5),d7	; Plus de datazone / Preserve the startup message for exit
+	move.l	Sys_AData(a5),a1	; Pass the data allocation base
+	move.l	Sys_LData(a5),d0	; Pass the data allocation size
+	move.l	$4.w,a6			; Liberation directe! / Load the Exec library base
+; _LVOFreeMem()
+;   Library name: exec.library
+;   Short description: Free a memory allocation
+;   C declaration: void FreeMem(APTR memoryBlock, ULONG byteSize);
+;   Assembler register usage: FreeMem(memoryBlock, byteSize)
+;                                         A1          D0
+;   Input clarifications: memoryBlock - data allocation base
+;   Results: none
+	jsr	_LVOFreeMem(a6)		; Free the shared data allocation
+
+; Sortie d'AMOSPro!
+; Exit AMOSPro.
+; ~~~~~~~~~~~~~~~~~
+Get_Out	move.l	SaveSp(pc),a7		; Restore the original startup stack
+	tst.l	d7			; Is there a Workbench startup message to reply to?
+	beq.s	.PaMe			; Skip the reply if there is no message
+	move.l	$4.w,a6			; Load the Exec library base
+; _LVOForbid()
+;   Library name: exec.library
+;   Short description: Forbid task rescheduling
+;   C declaration: void Forbid(void);
+;   Assembler register usage: Forbid()
+;   Input clarifications: none
+;   Results: none
+	jsr	_LVOForbid(a6)		; Prevent rescheduling before replying and exiting
+	move.l 	d7,a1			; Pass the Workbench startup message
+; _LVOReplyMsg()
+;   Library name: exec.library
+;   Short description: Reply to a message
+;   C declaration: void ReplyMsg(struct Message *message);
+;   Assembler register usage: ReplyMsg(message)
+;                                         A1
+;   Input clarifications: message - the received Workbench startup message
+;   Results: none
+	jsr	-378(a6)		; Reply to Workbench
+.PaMe	moveq	#0,d0			; Return zero
+	rts				; Return to the startup caller
+
+
+; Fermeture des librairies mathematiques
+; Close the math libraries.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Math_Close
+	move.l	a6,-(sp)		; Preserve the caller's A6
+	move.l	$4.w,a6			; Load the Exec library base
+	move.l	MathBase(a5),d0		; Get the mathtrans.library base
+	beq.s	.SkipM2			; Skip if it was not opened
+	move.l	d0,a1			; Pass the library base
+; _LVOCloseLibrary()
+;   Library name: exec.library
+;   Short description: Release an opened library
+;   C declaration: void CloseLibrary(struct Library *library);
+;   Assembler register usage: CloseLibrary(library)
+;                                              A1
+;   Input clarifications: library - the mathtrans.library base
+;   Results: none
+	jsr	_LVOCloseLibrary(a6)	; Close mathtrans.library
+	clr.l	MathBase(a5)		; Clear the saved base
+.SkipM2	move.l	DFloatBase(a5),d0	; Get the mathieeedoubbas.library base
+	beq.s	.SkipM3			; Skip if it was not opened
+	move.l	d0,a1			; Pass the library base
+; _LVOCloseLibrary()
+;   Library name: exec.library
+;   Short description: Release an opened library
+;   C declaration: void CloseLibrary(struct Library *library);
+;   Assembler register usage: CloseLibrary(library)
+;                                              A1
+;   Input clarifications: library - the mathieeedoubbas.library base
+;   Results: none
+	jsr	_LVOCloseLibrary(a6)	; Close mathieeedoubbas.library
+	clr.l	DFloatBase(a5)		; Clear the saved base
+.SkipM3	move.l	DMathBase(a5),d0	; Get the mathieeedoubtrans.library base
+	beq.s	.SkipM4			; Skip if it was not opened
+	move.l	d0,a1			; Pass the library base
+; _LVOCloseLibrary()
+;   Library name: exec.library
+;   Short description: Release an opened library
+;   C declaration: void CloseLibrary(struct Library *library);
+;   Assembler register usage: CloseLibrary(library)
+;                                              A1
+;   Input clarifications: library - the mathieeedoubtrans.library base
+;   Results: none
+	jsr	_LVOCloseLibrary(a6)	; Close mathieeedoubtrans.library
+	clr.l	DMathBase(a5)		; Clear the saved base
+.SkipM4	move.l	(sp)+,a6		; Restore the caller's A6
+	rts				; Return
+
+; Imprime le message d'erreur dans l'entree courante
+; Display the error message using the current startup interface.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+;	A3=	DosBase
+;	A4=	IntBase
+;	D7=	Message
+;	D7 is the Workbench startup message pointer, or zero for CLI.
+Panic_Message
+	move.l	Panic(pc),d6		; Un message? / Get the panic message address
+	beq.s	.Exit			; Return if there is no message
+	tst.l	d7			; Sous WB? / Was the program started from Workbench?
+	bne.s	.Wb			; Use a requester if so
+; Sous DOS-> Message dans la fenetre courante
+; Under DOS, write the message to the initial output stream.
+	move.l	a3,a6			; Handle courant / Load the DOS library base
+; _LVOOutput()
+;   Library name: dos.library
+;   Short description: Get the initial output stream
+;   C declaration: BPTR Output(void);
+;   Assembler register usage: output = Output()
+;                               D0
+;   Input clarifications: none
+;   Results: output - initial output handle, or zero if unavailable
+	jsr	-60(a6)			; Get the output handle
+	move.l	d0,d1			; Pass the handle to Write
+	beq.s	.Exit			; Return if no output handle is available
+	lea	-128(sp),sp		; Buffer de travail / Reserve a 128-byte stack buffer
+	move.l	sp,d2			; Pass the buffer to Write
+	move.l	d6,a0			; Address the panic message
+	move.l	d2,a1			; Address the destination buffer
+; The original copy does not check the 128-byte buffer limit.
+.Copy	move.b	(a0)+,(a1)+		; Copy a byte, including the terminator
+	bne.s	.Copy			; Continue until the terminator is copied
+	move.b	#10,-1(a1)		; Replace the terminator with a newline
+	clr.b	(a1)			; Terminate the buffer after the newline
+	move.l	a1,d3			; Get the address after the newline
+	sub.l	d2,d3			; Calculate the byte count to write
+; _LVOWrite()
+;   Library name: dos.library
+;   Short description: Write bytes to a file or stream
+;   C declaration: LONG Write(BPTR file, void *buffer, LONG length);
+;   Assembler register usage: written = Write(file, buffer, length)
+;                               D0             D1     D2      D3
+;   Input clarifications: file - output handle; buffer - message with newline
+;   Results: written - number of bytes written, or -1 on error; not checked here
+	jsr	_LVOWrite(a6)		; Write the message
+	lea	128(sp),sp		; Release the stack buffer
+.Exit	rts				; Return
+; Sous WB-> ouvre une tchote fenetre
+; Under Workbench, open a small requester.
+.Wb	move.l	a4,a6			; IntBase / Load the Intuition library base
+	lea	H_Click(pc),a0		; Address the button text
+	lea	H_AutoBody(pc),a1	; Address the requester body text structure
+	move.l	d6,12(a1)		; Set the body text pointer to the panic message
+	lea	H_AutoClick(pc),a3	; Address the negative button text structure
+	move.l	a0,12(a3)		; Set its text pointer
+	sub.l	a2,a2			; No positive button text
+	sub.l	a0,a0			; No parent window
+	moveq	#0,d0			; No additional positive IDCMP flags
+	moveq	#0,d1			; No additional negative IDCMP flags
+	move.l	#560,d2			; Requester width
+	move.l	#50,d3			; Requester height
+; _LVOAutoRequest()
+;   Library name: intuition.library
+;   Short description: Display a requester and wait for a response
+;   C declaration: BOOL AutoRequest(struct Window *window, struct IntuiText *body,
+;       struct IntuiText *positive, struct IntuiText *negative,
+;       ULONG positiveFlags, ULONG negativeFlags, WORD width, WORD height);
+;   Assembler register usage: response = AutoRequest(window, body, positive, negative,
+;                                D0                    A0     A1      A2        A3
+;       positiveFlags, negativeFlags, width, height)
+;             D0             D1        D2      D3
+;   Input clarifications: body - panic text; negative - the Cancel button
+;   Results: response - requester result; not checked here
+	jsr	-348(a6)		; Display the requester
+	bra.s	.Exit			; Return
+
+; Definition du petit requester
+; Define the small requester's IntuiText structures.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+H_AutoBody	dc.b	2,0		; it_FrontPen, it_BackPen
+		dc.w	1		; it_DrawMode = 0, alignment byte = 1 (big-endian)
+		dc.w	8,7		; it_LeftEdge, it_TopEdge
+		dc.l	0		; it_ITextFont: use the default font
+		dc.l	0		; it_IText: filled with the panic message at runtime
+		dc.l	0		; it_NextText: no following text
+H_AutoClick	dc.b	0,1		; it_FrontPen, it_BackPen
+		dc.w	1		; it_DrawMode = 0, alignment byte = 1 (big-endian)
+		dc.w	5,4		; it_LeftEdge, it_TopEdge
+		dc.l	0		; it_ITextFont: use the default font
+		dc.l	0		; it_IText: filled with H_Click at runtime
+		dc.l	0		; it_NextText: no following text
+H_Click		dc.b	" Cancel ",0	; NUL-terminated negative button text
+		even			; Align the following data to a word boundary
+
+
+; Ne pas changer la position du nom, apres dos.library!
+; Do not change the position of the name after dos.library!
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+		even			; Align the following longword
+		dc.l	UserSecu-DosName	; Offset from DosName to UserSecu
+DosName		dc.b 	"dos.library",0	; NUL-terminated library name
+; Length-prefixed "REGISTRATION #", with each character XORed with $73.
+UserReg		dc.w	14		; Number of encoded characters
+		dc.b	"R"^$73		; 0
+		dc.b	"E"^$73		; 1
+		dc.b	"G"^$73		; 2
+		dc.b	"I"^$73		; 3
+		dc.b	"S"^$73		; 4
+		dc.b	"T"^$73		; 5
+		dc.b	"R"^$73		; 6
+		dc.b	"A"^$73		; 7
+		dc.b	"T"^$73		; 8
+		dc.b	"I"^$73		; 9
+		dc.b	"O"^$73		; 10
+		dc.b	"N"^$73		; 11
+		dc.b	" "^$73		; 12
+		dc.b	"#"^$73		; 13
+; Length-prefixed "Not Installed!", with each character XORed with $A5.
+UserName	dc.w	14		; Number of encoded characters
+		dc.b	"N"^$A5		; 0
+		dc.b	"o"^$A5		; 1
+		dc.b	"t"^$A5		; 2
+		dc.b	" "^$A5		; 3
+		dc.b	"I"^$A5		; 4
+		dc.b	"n"^$A5		; 5
+		dc.b	"s"^$A5		; 6
+		dc.b	"t"^$A5		; 7
+		dc.b	"a"^$A5		; 8
+		dc.b	"l"^$A5		; 9
+		dc.b	"l"^$A5		; 10
+		dc.b	"e"^$A5		; 11
+		dc.b	"d"^$A5		; 12
+		dc.b	"!"^$A5		; 13
+		ds.b	32-14+4		; Reserve 22 additional bytes
+		even			; Align the following data
+
+;		Noms des Librairies
+;		Library names
+; The original heading does not describe these two startup/exit variables.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+SaveSp		dc.l 	0		; Startup stack pointer, restored by Get_Out
+Panic		dc.l	0		; Panic message address; zero means no message
+
+;		Marqueur de version
+;		Version marker
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+VersionN:	dc.b	" Version "	; Prefix used by the editor's About information
+		Version			; +Version.s emits the version text and a NUL
+		dc.b	0,"$VER: "	; Extra NUL, then the Amiga version marker
+		Version			; Emit the version text and its NUL again
+
+; 		Messages d'erreur
+;		Error messages
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; NUL-terminated messages selected for Panic_Message during error cleanup.
+Panic_OOMem	dc.b	"Not enough free memory",0	; Allocation error
+Panic_Editor	dc.b	"Cannot load editor",0		; Editor load or startup error
+Panic_Install	dc.b	'Program not installed, start "Install.AMOS" first',0 ; Installation check failed
+
+; Charge l'editeur
+; Load the editor.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Edit_Load
+	lea	Edit_Segment(a5),a0	; Address of the editor segment slot
+	lea	Edit_Debug(pc),a1	; Built-in editor address for Debug=2
+	moveq	#6,d0			; System-message index for the editor name
+	moveq	#L_Ed_Start,d1		; Jump-table index preceding the editor routines
+	bsr	Program_Load		; Load or link the editor and its routines
+.Err	rts				; Return D0 and flags: zero = success, nonzero = error
+
+; Efface l'editeur
+; Free the editor.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Edit_Free
+	lea	Edit_Segment(a5),a0	; Pass the editor segment slot
+	bra	Program_Free		; Delegate cleanup and return directly to the caller
+
+; Charge le moniteur
+; Load the monitor.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Mon_Load
+	move.l	Cur_Banks(a5),-(sp)	; Save the current bank-list pointer for restoration
+; Le moniteur lui-meme
+; The monitor itself.
+; ~~~~~~~~~~~~~~~~~~~~
+	lea	Mon_Segment(a5),a0	; Address of the monitor segment slot
+	lea	Mon_Debug(pc),a1	; Built-in monitor address for Debug=2
+	moveq	#10,d0			; System-message index for the monitor name
+	moveq	#L_Mon_Start,d1		; Jump-table index preceding the monitor routines
+	bsr	Program_Load		; Load or link the monitor and its routines
+; The result is not checked here; execution continues into resource-bank handling.
+; Charge la banque de resource, si necessaire
+; Load the resource bank if needed.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+.Skip1	tst.l	Mon_Banks(a5)		; Is the monitor bank list already present?
+	bne.s	.Skip2			; Skip loading if it is
+	lea	Mon_Banks(a5),a0	; Address of the monitor bank-list slot
+	move.l	a0,Cur_Banks(a5)	; Make it the current bank list
+	moveq	#11,d0			; Nom de la banque / Bank-name message index
+	bsr	Sys_GetMessage		; Get the bank filename
+	bsr	Sys_AddPath		; + path systeme / Add the system path if no colon is present
+	move.l	#1005,d2		; MODE_OLDFILE: open an existing file
+	bsr	D_Open			; Open Name1 and save the handle
+	beq.s	.DErr			; Branch if opening failed
+	moveq	#-1,d0			; Negative selector: use a normal bank's stored/default number
+	JJsr	L_Bnk.Load		; Load the bank data into the current bank list
+	bne	.Err			; Branch on load error, bypassing D_Close here
+	bsr	D_Close			; Close the file after a successful load
+.Skip2
+; Ok, pas d'erreur
+; OK, no error.
+; ~~~~~~~~~~~~~~~~
+	move.l	(sp)+,Cur_Banks(a5)	; Restore the saved bank-list pointer
+	moveq	#0,d0			; Return success and set the zero flag
+	rts				; Return to the caller
+; Erreur: efface tout!
+; Error: clean up everything.
+; ~~~~~~~~~~~~~~~~~~~~
+.DErr	moveq	#-2,d0			; File not found / Report a file-open failure
+.Err	move.l	(sp)+,Cur_Banks(a5)	; Restore the saved bank-list pointer
+	move.w	d0,-(sp)		; Save the error's low word across cleanup
+	bsr	Mon_Free		; Clean up the monitor and its banks
+	move.w	(sp)+,d0		; Restore the low word and set the return flags
+	rts				; Return to the caller
+
+; Efface le moniteur
+; Free the monitor.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Mon_Free
+	move.l	Cur_Banks(a5),-(sp)	; Save the current bank-list pointer for restoration
+; Enleve le moniteur
+; Remove the monitor.
+; ~~~~~~~~~~~~~~~~~~
+	lea	Mon_Segment(a5),a0	; Pass the monitor segment slot
+	bsr	Program_Free		; Delegate segment cleanup
+; Enleve les banques
+; Remove the banks.
+; ~~~~~~~~~~~~~~~~~~
+.Skip1	tst.l	Mon_Banks(a5)		; Is there a monitor bank list?
+	beq.s	.Skip2			; Skip bank cleanup if it is empty
+	lea	Mon_Banks(a5),a0	; Address of the monitor bank-list slot
+	move.l	a0,Cur_Banks(a5)	; Make it the current bank list
+	JJsr	L_Bnk.EffAll		; Erase all banks in that list
+.Skip2	move.l	(sp)+,Cur_Banks(a5)	; Restore the saved bank-list pointer
+	rts				; Return to the caller
+
+; Charge le programme (a0) / Nom #D0 / Branchements D1
+; Load the program: A0 = segment slot, D0 = name index, D1 = index before first routine.
+; A1 supplies the built-in program address when Debug=2.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Program_Load
+	move.l	a0,a2			; Adresse du segment / Keep the segment-slot address
+	move.l	d1,d2			; Numero de la premiere fonction / Keep the jump-table anchor index
+	IFNE	Debug=2			; If Debug equals 2
+	move.l	a1,(a2)			; Use the built-in program address
+	ENDC
+	IFEQ	Debug=2			; If Debug does not equal 2
+	tst.l	(a2)			; Is a segment already loaded?
+	bne.s	.Skip			; Reuse it and link its routines
+	bsr	Sys_GetMessage		; Nom du programme / Get the program name
+	bsr	Sys_AddPath		; + path systeme / Form the path in Name1
+	move.l	Name1(a5),d1		; Pass the NUL-terminated path
+	move.l	a6,-(sp)		; Save A6
+	move.l	DosBase(a5),a6		; Load the DOS library base
+; _LVOLoadSeg()
+;   Library name: dos.library
+;   Short description: Load an executable and return its segment list
+;   C declaration: BPTR LoadSeg(CONST_STRPTR name);
+;   Assembler register usage: segList = LoadSeg(name)
+;                               D0       D1
+;   Input clarifications: name - NUL-terminated path to the executable
+;   Struct details of interest: NA
+;   Results: segList - BPTR to the loaded segment list; 0 on failure
+	jsr	_LVOLoadSeg(a6)		; Load the program segment
+	move.l	(sp)+,a6		; Restore A6
+	move.l	d0,(a2)			; Save the BPTR and test the result
+	beq.s	.Err			; Return an error if loading failed
+	ENDC
+; Loke les adresses des routines dans les branchements
+; Store routine addresses in the jump table.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+.Skip	move.l	(a2),d0			; Get the segment BPTR or built-in address
+	IFEQ	Debug=2			; Loaded segments use a BPTR
+	lsl.l	#2,d0			; Convert the BPTR to a byte address
+	addq.l	#4,d0			; Skip the segment link longword
+	ENDC
+	move.l	d0,a0			; A0 scans offsets; D0 remains their base
+	move.l	AdTokens(a5),a1		; Get the main library's token base
+	lsl.w	#2,d2			; Convert the anchor index to a byte offset
+	add.w	#LB_Size+4,d2		; Include the library header and initial slot
+	sub.w	d2,a1			; Point just above the first destination slot
+	bra.s	.In			; Read an offset before entering the loop
+.Loop	add.l	d0,d1			; Convert the relative offset to an address
+	move.l	d1,-(a1)		; Store in the next descending jump-table slot
+.In	move.l	(a0)+,d1		; Read the next longword offset
+	bne.s	.Loop			; A zero offset ends the list
+; OK, pas d'erreur
+; OK, no error.
+; ~~~~~~~~~~~~~~~~
+	moveq	#0,d0			; Return success and set the zero flag
+	rts
+.Err	moveq	#1,d0			; Return load error and clear the zero flag
+	rts
+; Efface le programme A0
+; Free the program whose segment slot is addressed by A0.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Program_Free
+	IFEQ	Debug=2			; Built-in programs are not unloaded when Debug=2
+	move.l	(a0),d1			; Get the segment-list BPTR
+	beq.s	.Skip			; Nothing to unload if the slot is zero
+	clr.l	(a0)			; Clear the segment slot
+	move.l	a6,-(sp)		; Save A6
+	move.l	DosBase(a5),a6		; Load the DOS library base
+; _LVOUnLoadSeg()
+;   Library name: dos.library
+;   Short description: Unload a segment list
+;   C declaration: void UnLoadSeg(BPTR segList);
+;   Assembler register usage: UnLoadSeg(segList)
+;                                         D1
+;   Input clarifications: segList - BPTR returned by LoadSeg
+;   Struct details of interest: NA
+;   Results: none
+	jsr	_LVOUnLoadSeg(a6)	; Unload the saved segment list
+	move.l	(sp)+,a6		; Restore A6
+	ENDC
+.Skip	rts				; Return to the caller
+
+; Effacement du buffer mouse
+; Free the mouse buffer.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~
+EffMouse
+	lea	PI_AdMouse(a5),a0	; Pass the address of the mouse-buffer pointer
+	jmp	A5_Free			; Free it if present and return to the caller
+
+; Efface la banque de resource file-selector
+; Free the file-selector resource bank.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+EffFSel	lea	Sys_Banks(a5),a0	; Address of the system bank-list slot
+	move.l	a0,Cur_Banks(a5)	; Make it the current bank list
+	moveq	#16,d0			; Select resource bank 16
+	JJsr	L_Bnk.Eff		; Erase that bank if present
+	rts				; Return without restoring Cur_Banks
+
+; AddPath sur un nom+command line, retourne la command line en A0
+; Add the system path to a name followed by a command line.
+; A0 points to writable, NUL-terminated input; Name1 receives the resulting path.
+; On return A0 points just after the first space, or to the terminating NUL.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Sys_AddPathCom
+	movem.l	a1/d1,-(sp)		; Preserve A1 and D1
+	move.l	a0,a1			; Scan the input without moving its start in A0
+.Lim1	move.b	(a1)+,d1		; Read the next byte
+	beq.s	.Lim2			; Stop at the terminating NUL
+	cmp.b	#" ",d1			; Is it a space?
+	bne.	.Lim1			; Continue until the first space
+.Lim2	move.b	-1(a1),d1		; Save the space or NUL
+	clr.b	-1(a1)			; Temporarily terminate the name
+	bsr	Sys_AddPath		; Copy the name, adding the system path if needed
+	move.b	d1,-1(a1)		; Restore the original delimiter
+	bne.s	.Lim3			; After a space, A1 already points to the remainder
+	subq.l	#1,a1			; Otherwise point back to the terminating NUL
+.Lim3	move.l	a1,a0			; Return the remainder pointer
+	movem.l	(sp)+,a1/d1		; Restore A1 and D1
+	rts
+
+; Additionne le pathname du dossier AMOS_System, si pas de path defini!
+; Add the AMOS_System pathname if the name contains no colon.
+; A0 points to a NUL-terminated name; Name1 receives the resulting path.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Sys_AddPath
+	movem.l	a1/a2,-(sp)		; Preserve A1 and A2
+	move.l	Name1(a5),a2		; Destination buffer
+	move.l	a0,a1			; Scan the name without moving its start in A0
+.Ess	move.b	(a1)+,d0		; Read the next character
+	cmp.b	#":",d0			; Does the name contain a colon?
+	beq.s	.Cop2			; If so, copy it without the system path
+	tst.b	d0			; Reached the end of the name?
+	bne.s	.Ess			; Continue scanning if not
+	lea	Sys_Pathname(a5),a1	; Use the system pathname as a prefix
+.Cop1	move.b	(a1)+,(a2)+		; Copy the prefix, including its NUL
+	bne.s	.Cop1
+	subq.l	#1,a2			; Overwrite that NUL with the name
+.Cop2	move.b	(a0)+,(a2)+		; Copy the name, including its NUL
+	bne.s	.Cop2
+	movem.l	(sp)+,a1/a2		; Restore A1 and A2
+	rts
+
+; Retourne le message default_resource D0
+; Return message D0 from the default resource.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Def_GetMessage
+	move.l	Sys_Resource(a5),a0	; Get the resource base
+	add.l	6(a0),a0		; Add its message-table offset
+	bra.s	GetMessage		; Look up the message
+; Routine, retourne le message systeme D0
+; Return system message D0.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Sys_GetMessage
+	move.l	Sys_Messages(a5),a0	; Get the system message table
+; D0.W is the message index; A0 is the table base.
+; Returns A0 pointing to the text and D0.B containing its length.
+; Entries are normally numbered from 1. Zero selects the first entry too.
+GetMessage
+	move.w	d1,-(sp)		; Preserve the low word of D1
+	clr.w	d1			; Clear the word used for entry lengths
+	cmp.l	#0,a0			; Is the table pointer zero?
+	beq.s	.Big			; Use an empty message if it is
+	addq.l	#1,a0			; Point to the first length byte
+	bra.s	.In			; Count the requested entry
+.Loop	move.b	(a0),d1			; Read the current entry length
+	cmp.b	#$ff,d1			; End-of-table marker while advancing?
+	beq.s	.Big			; Use an empty message if encountered
+	lea	2(a0,d1.w),a0		; Skip length, text and terminating NUL
+.In	subq.w	#1,d0			; Count down the index
+	bgt.s	.Loop			; Advance while more entries are needed
+.Out	move.w	(sp)+,d1		; Restore the low word of D1
+	move.b	(a0)+,d0		; Return the length byte and point A0 to text
+	rts
+.Big	lea	.Fake(pc),a0		; Select the empty fallback entry
+	bra.s	.Out
+.Fake	dc.b	0,0,0,0			; Zero length followed by empty text
+
+
+; Verification de l'installation
+; Check the registration fields' length words.
+; Returns Z set if either word is zero, clear if both are nonzero.
+; This routine does not decode or inspect the registration text.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Sys_VerInstall
+	move.w	d0,-(sp)		; Save D0's low word
+	move.w	UserName(pc),d0		; Test the user-name length word
+	beq.s	.Skip			; Fail the check if it is zero
+	move.w	UserReg(pc),d0		; Otherwise test the registration length word
+.Skip	movem.w	(sp)+,d0		; Restore D0's word, sign-extended; preserve flags
+	rts				; Return the check result in the flags
+
+; Enleve le codage: D0=XOR
+; Decode a length-prefixed byte sequence.
+; A0 = source, A1 = destination, D0.B = XOR key.
+; Returns the byte sum of the decoded data modulo 256 in D0.W.
+; ~~~~~~~~~~~~~~~~~~~~~~~~
+Sys_UnCode
+	movem.l	a0/a1/d1/d2/d3,-(sp)	; Preserve source, destination and working registers
+	moveq	#0,d2			; Clear the checksum
+	move.w	(a0)+,d1		; Read the length word
+	move.w	d1,(a1)+		; Copy the length to the destination
+	subq.w	#1,d1			; Prepare the DBRA counter
+	bmi.s	.Skip			; Skip if the decremented word is negative
+.Loop	move.b	(a0)+,d3		; Read an encoded byte
+	eor.b	d0,d3			; Decode it using the low byte of D0
+	add.b	d3,d2			; Add it to the byte-sized checksum
+	move.b	d3,(a1)+		; Write the decoded byte
+	dbra	d1,.Loop		; Continue through the data
+.Skip	move.w	d2,d0			; Return the checksum in D0.W
+	movem.l	(sp)+,a0/a1/d1/d2/d3	; Restore the saved registers
+	rts
+
+******************************************************************
+; The longword before DosName stores the offset to UserSecu.
+; The meaning of these bytes and the reserved area is not established here.
+		dc.b	$17,$09,$19,$92	; Four fixed bytes before UserSecu
+UserSecu	ds.b	34		; Reserve 34 bytes; no initial values specified here
+******************************************************************
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	Clear CPU Caches, quel que soit le systeme
+;	Clear CPU caches, regardless of the system.
+; The older-system path calls FindTask; its cache effect is not established here.
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+Sys_ClearCache
+; - - - - - - - - - - - - -
+	movem.l	a0-a1/a6/d0-d1,-(sp)	; Preserve registers used by the calls
+	move.l	$4.w,a6			; Load ExecBase
+	cmp.w	#37,WB2.0(a5)		; A partir de V37 / Compare the stored Exec version
+	bcc.s	.Skip			; Use CacheClearU for version 37 or newer
+; FindTask(a6) is the Exec LVO at offset -294.
+;   Library name: exec.library
+;   Short description: Find a named task, or the current task if name is NULL
+;   C declaration: struct Task *FindTask(CONST_STRPTR name);
+;   Assembler register usage: task = FindTask(name)
+;                              D0              A1
+;   Input clarifications: A1 is passed through from the caller, not set here
+;   Results: task - task pointer or NULL; ignored and D0 restored below
+	jsr	FindTask(a6)		; Call FindTask on the older-system path
+	bra.s	.Exit			; Restore registers and return
+; _LVOCacheClearU() is the Exec LVO at offset -636.
+;   Library name: exec.library
+;   Short description: Clear the CPU caches
+;   C declaration: void CacheClearU(void);
+;   Assembler register usage: None for arguments; A6 = ExecBase
+;   Input clarifications: none
+;   Results: none
+.Skip	jsr	_LVOCacheClearU(a6)	; CacheClearU / Clear caches on Exec V37+
+.Exit	movem.l	(sp)+,a0-a1/a6/d0-d1	; Restore saved registers
+	rts
+
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 	Wait vbl multi tache
+;	Wait for vertical blank while multitasking.
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+Sys_WaitMul
+; - - - - - - - - - - - - -
+	movem.l	a0-a1/a6/d0-d1,-(sp)	; Preserve registers used by the calls
+; Inhibition
+; Inhibition.
+	SyCall	Test_Cyclique		; Run AMOS cyclic system checks
+; Attente multitache
+; Multitasking wait.
+	move.l	T_GfxBase(a5),a6	; Load the graphics library base
+; -270(a6) is the graphics.library _LVOWaitTOF call.
+;   Library name: graphics.library
+;   Short description: Wait for the next vertical blank
+;   C declaration: void WaitTOF(void);
+;   Assembler register usage: None for arguments; A6 = graphics library base
+;   Input clarifications: none
+;   Results: none
+	jsr	-270(a6)		; Wait for the top of the next display frame
+	movem.l	(sp)+,a0-a1/a6/d0-d1	; Restore saved registers
+	rts
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 	Force le recalcul des listes copper
+;	Force the copper lists to be recalculated.
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+ReCop:	SyCall	WaitVbl		; Busy-wait until the vertical-blank counter changes
+	EcCall	CopForce		; Force the screen copper-list recalculation
+	rts				; Return to the caller
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;				ARRET DES LIBRAIRIES
+;				STOP THE LIBRARIES
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+Libraries_Stop
+; - - - - - - - - - - - - - - - -
+	movem.l	a2-a6/d2-d7,-(sp)	; Preserve registers for the shared return
+	moveq	#26-1,d2		; Visit all 26 extension slots
+	lea	ExtAdr+26*16-16(a5),a2	; Start at the last 16-byte slot
+.Loop	move.l	8(a2),d0		; Get this extension's stop routine
+	beq.s	.Next			; Skip an empty stop-routine entry
+	move.l	d0,a0			; Pass the routine address in A0
+	movem.l	a2/d2,-(sp)		; Preserve the slot pointer and loop counter
+	jsr	(a0)			; Call the extension's stop routine
+	movem.l	(sp)+,a2/d2		; Restore the loop state
+.Next	lea	-16(a2),a2		; Move to the preceding extension slot
+	dbra	d2,.Loop		; Continue in descending slot order
+	moveq	#0,d0			; Return zero; stop-routine results are not checked
+	bra	Ll_Out2			; Restore saved registers and return
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;				EFFACEMENT DES LIBRARIES
+;				FREE THE LIBRARIES
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+Libraries_Free
+; - - - - - - - - - - - - - - - -
+	bsr	Libraries_FreeSizes	; Free the separate routine-size tables first
+	movem.l	a2-a6/d2-d7,-(sp)	; Preserve registers for the shared return
+	moveq	#27-1,d2		; Visit the main library and 26 extension slots
+	lea	AdTokens(a5),a2		; Start at the first library pointer
+.Loop	move.l	(a2),d0			; Get the library's token-base pointer
+	beq.s	.Next			; Skip an empty slot
+	move.l	d0,a0			; La library elle meme... / Address the library data
+	clr.l	(a2)			; Clear the slot before freeing its allocation
+	move.l	LB_MemAd(a0),a1		; Pass the allocation's base address
+	move.l	LB_MemSize(a0),d0	; Pass its size
+	SyCall	MemFree			; Free the library allocation
+.Next	addq.l	#4,a2			; Library suivante... / Move to the next slot
+	dbra	d2,.Loop		; Continue through all slots
+	moveq	#0,d0			; Return zero
+	bra	Ll_Out2			; Restore saved registers and return
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;				LIBERATION DE LA TABLE DES TAILLES
+;				FREE THE SIZE TABLES
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+Libraries_FreeSizes
+; - - - - - - - - - - - - - - - -
+	movem.l	d2-d7/a2-a6,-(sp)	; Preserve registers for the shared return
+	lea	AdTokens(a5),a2		; Start at the first library pointer
+	moveq	#27-1,d2		; Visit the main library and 26 extension slots
+.Loop	move.l	(a2)+,d0		; Get the library pointer and advance the slot
+	beq.s	.Skip			; Skip an empty library slot
+	move.l	d0,a0			; Address the library data
+	move.l	LB_LibSizes(a0),d0	; Get its routine-size table pointer
+	beq.s	.Skip			; Skip if no table is allocated
+	clr.l	LB_LibSizes(a0)		; Clear the table pointer
+	move.l	d0,a1			; Point to the table data
+	move.l	-(a1),d0		; Move to its preceding length longword and read it
+	addq.l	#4,d0			; Include the length longword in the allocation size
+	jsr	RamFree			; Free the allocation at A1 with size D0
+.Skip	dbra	d2,.Loop		; Continue through all library slots
+	moveq	#0,d0			; Return zero
+Ll_Out2	movem.l	(sp)+,d2-d7/a2-a6	; Shared return: restore saved registers
+	rts
+
+
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 	RESERVATION / LIBERATION MEMOIRE (ancienne!)
+;	Memory allocation / release (old).
+; These wrappers are exposed through the internal jump table.
+; Allocators take a size in D0 and return the address in D0, preserving A0.
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+; 	Mise a zero!
+;	Cleared memory.
+; ~~~~~~~~~~~~~~~~~~
+RamFast	move.l	a0,-(sp)		; Save the caller's A0
+	SyCall	MemFastClear		; Allocate cleared public memory
+	move.l	a0,d0			; Return the address and set flags from it
+	move.l	(sp)+,a0		; Restore A0 without changing those flags
+	rts
+RamChip	move.l	a0,-(sp)		; Save the caller's A0
+	SyCall	MemChipClear		; Allocate cleared public chip memory
+	move.l	a0,d0			; Return the address and set flags from it
+	move.l	(sp)+,a0		; Restore A0 without changing those flags
+	rts
+; 	NON mise a zero!
+;	Memory not requested cleared.
+; ~~~~~~~~~~~~~~~~~~~~~~
+RamFast2
+	move.l	a0,-(sp)		; Save the caller's A0
+	SyCall	MemFast			; Allocate public memory without requesting clearing
+	move.l	a0,d0			; Return the address and set flags from it
+	move.l	(sp)+,a0		; Restore A0 without changing those flags
+	rts
+RamChip2
+	move.l	a0,-(sp)		; Save the caller's A0
+	SyCall	MemChip			; Allocate public chip memory without requesting clearing
+	move.l	a0,d0			; Return the address and set flags from it
+	move.l	(sp)+,a0		; Restore A0 without changing those flags
+	rts
+; 	Liberation
+;	Release.
+; A1 = allocation address, D0 = allocation size.
+; ~~~~~~~~~~~~~~~~
+RamFree	move.l	a0,-(sp)		; Preserve A0
+	SyCall	MemFree			; Release the allocation
+	move.l	(sp)+,a0		; Restore A0
+	rts
+
+; 	Reserve / Libere le buffer temporaire
+; Allocate or release the temporary buffer.
+; D0 = requested data size; zero releases the buffer without replacing it.
+; On successful allocation, A0 points to the data and D0 contains its size.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+ResTempBuffer
+	movem.l	d1/a1,-(sp)		; Preserve D1 and A1
+	move.l	d0,d1			; Keep the requested size in D1
+; Libere l'ancien buffer
+; Free the old buffer.
+	move.l	TempBuffer(a5),d0	; Get the current data pointer
+	beq.s	.NoLib			; Skip if no buffer exists
+	move.l	d0,a1			; Point to the buffer data
+	move.l	-(a1),d0		; Move back to and read the length longword
+	addq.l	#4,d0			; Include the length longword in the allocation size
+	bsr.s	RamFree			; Free the allocation at A1
+	clr.l	TempBuffer(a5)		; Clear the saved data pointer
+; Reserve le nouveau
+; Allocate the new buffer.
+.NoLib	move.l	d1,d0			; Get the requested size
+	beq.s	.Exit			; Zero means release only
+	addq.l	#4,d0			; Reserve space for the length longword
+	bsr	RamFast			; Allocate cleared public memory
+	beq.s	.Exit			; Return if allocation failed
+	move.l	d0,a0			; Point to the allocation
+	move.l	d1,(a0)+		; Store the data size and advance past it
+	move.l	a0,TempBuffer(a5)	; Save the data pointer
+	move.l	d1,d0			; Return the requested data size
+; Branche les routines de liberation automatique
+; Register the automatic cleanup routines.
+	movem.l	a0-a2/d0-d1,-(sp)	; Preserve the allocation result and working registers
+	lea	.LibClr(pc),a1		; Clear-variable cleanup node
+	lea	Sys_ClearRoutines(a5),a2	; Clear-variable routine list
+	SyCall	AddRoutine		; Add the node if not already registered
+	lea	.LibErr(pc),a1		; Error cleanup node
+	lea	Sys_ErrorRoutines(a5),a2	; Error routine list
+	SyCall	AddRoutine		; Add the node if not already registered
+	movem.l	(sp)+,a0-a2/d0-d1	; Restore the allocation result and registers
+.Exit	movem.l	(sp)+,d1/a1		; Restore the caller's D1 and A1
+	rts
+; Structures liberation
+; Cleanup routine-list nodes.
+; Each node has a link longword followed by its callable code.
+; ~~~~~~~~~~~~~~~~~~~~~
+.LibClr	dc.l	0			; Clear-variable cleanup node link
+	moveq	#0,d0			; Request release without replacement
+	bra.s	ResTempBuffer		; Free the temporary buffer and return
+.LibErr	dc.l	0			; Error cleanup node link
+	moveq	#0,d0			; Request release without replacement
+	bra.s	ResTempBuffer		; Free the temporary buffer and return
+
+; 	Reserve un espace m�moire sur (a5)
+;	Allocate memory and store its data pointer in a caller-supplied slot.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+;	A0=	Adresse dans (a5)
+;	D0=	Longueur
+;	D1=	Flags
+;	A0 = pointer slot address; D0 = data size; D1 = allocation flags.
+;	On success A0 points to the data; on failure the slot is unchanged.
+A5_Reserve
+	move.l	a1,-(sp)		; Preserve A1
+	move.l	a0,a1			; Keep the destination slot address
+	addq.l	#4,d0			; Include space for the length longword
+	SyCall	MemReserve		; Allocate using D0 bytes and D1 flags
+	beq.s	.Out			; Leave the slot unchanged if allocation failed
+	subq.l	#4,d0			; Recover the requested data size
+	move.l	d0,(a0)+		; Store the size and advance to the data
+	move.l	a0,(a1)			; Store the data pointer in the caller's slot
+.Out	move.l	(sp)+,a1			; Restore A1 without changing the result flags
+	rts
+; 	Efface un espace m�moire sur (a5)
+;	Free memory referenced by a caller-supplied slot.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+;	A0=	Adresse dans (a5)
+;	A0 = address of the slot holding the data pointer.
+A5_Free
+	movem.l	a0/a1/d0,-(sp)		; Preserve the caller's registers
+	move.l	(a0),d0			; Get the data pointer
+	beq.s	.Skip			; Nothing to free if the slot is zero
+	clr.l	(a0)			; Clear the slot before freeing
+	move.l	d0,a1			; Point to the data
+	move.l	-(a1),d0		; Move back to and read the length longword
+	addq.l	#4,d0			; Include the length longword in the allocation size
+	SyCall	MemFree			; Free the allocation at A1
+.Skip	movem.l	(sp)+,a0/a1/d0		; Restore the saved registers
+	rts
+
+;
+; NOUVELLE ROUTINES DISQUE
+; NEW DISK ROUTINES
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+;
+; OPEN: ouvre le fichier systeme (diskname1) access mode D2
+; OPEN: open the system file in Name1 using the access mode in D2.
+; D_OpenD1 instead takes the filename address directly in D1.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+D_Open	move.l 	Name1(a5),d1		; Pass the system filename
+D_OpenD1
+	move.l	a6,-(sp)		; Save A6
+	move.l	DosBase(a5),a6		; Load the DOS library base
+; _LVOOpen()
+;   Library name: dos.library
+;   Short description: Open a file or device
+;   C declaration: BPTR Open(CONST_STRPTR name, LONG accessMode);
+;   Assembler register usage: file = Open(name, accessMode)
+;                             D0          D1       D2
+;   Input clarifications: name - NUL-terminated name; accessMode - open mode
+;   Struct details of interest: NA
+;   Results: file - file handle; 0 on failure
+	jsr	_LVOOpen(a6)		; Open the file or device
+	move.l	(sp)+,a6		; Restore A6
+	move.l	d0,Handle(a5)		; Save the handle and set flags from the result
+	rts				; Return D0 and flags to the caller
+
+; READ fichier systeme D3 octets dans D2
+; READ: request D3 bytes from the system file into the buffer in D2.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+D_Read	movem.l	d1/a0/a1/a6,-(sp)	; Preserve the caller's registers
+	move.l	Handle(a5),d1		; Pass the saved file handle
+	move.l	DosBase(a5),a6		; Load the DOS library base
+; _LVORead()
+;   Library name: dos.library
+;   Short description: Read bytes from a file or device
+;   C declaration: LONG Read(BPTR file, APTR buffer, LONG length);
+;   Assembler register usage: actual = Read(file, buffer, length)
+;                               D0          D1      D2      D3
+;   Input clarifications: buffer - destination; length - requested byte count
+;   Struct details of interest: NA
+;   Results: actual - bytes read, 0 at end of file, or -1 on error
+	jsr	_LVORead(a6)		; Read into the supplied buffer
+	movem.l	(sp)+,d1/a0/a1/a6	; Restore the saved registers
+	cmp.l	d0,d3			; Z set only if the requested byte count was read
+	rts				; Return the actual count in D0 and comparison flags
+
+; WRITE fichier systeme D3 octets de D2
+; WRITE: request D3 bytes from the buffer in D2 to the system file.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+D_Write
+	movem.l	d1/a0/a1/a6,-(sp)	; Preserve the caller's registers
+	move.l	Handle(a5),d1		; Pass the saved file handle
+	move.l	DosBase(a5),a6		; Load the DOS library base
+; _LVOWrite()
+;   Library name: dos.library
+;   Short description: Write bytes to a file or device
+;   C declaration: LONG Write(BPTR file, void *buffer, LONG length);
+;   Assembler register usage: written = Write(file, buffer, length)
+;                               D0             D1     D2      D3
+;   Input clarifications: buffer - source; length - requested byte count
+;   Struct details of interest: NA
+;   Results: written - bytes written, or -1 on error
+	jsr	_LVOWrite(a6)		; Write from the supplied buffer
+	movem.l	(sp)+,d1/a0/a1/a6	; Restore the saved registers
+	cmp.l	d0,d3			; Z set only if the requested byte count was written
+	rts				; Return the actual count in D0 and comparison flags
+
+; SEEK fichier system D3 mode D2 deplacement
+; SEEK: move the system file position by D2 using the mode in D3.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+D_Seek	move.l	Handle(a5),d1		; Pass the saved file handle
+	move.l	a6,-(sp)		; Save A6
+	move.l	DosBase(a5),a6		; Load the DOS library base
+; _LVOSeek()
+;   Library name: dos.library
+;   Short description: Change a file's position
+;   C declaration: LONG Seek(BPTR file, LONG position, LONG mode);
+;   Assembler register usage: previous = Seek(file, position, mode)
+;                                D0            D1       D2      D3
+;   Input clarifications: position - displacement; mode - seek origin
+;   Struct details of interest: NA
+;   Results: previous - previous file position, or -1 on error
+	jsr	_LVOSeek(a6)		; Seek in the file
+	move.l	(sp)+,a6		; Restore A6
+	tst.l	d0			; Set flags from the previous position or error
+	rts				; Return D0 and flags to the caller
+
+; CLOSE fichier systeme
+; CLOSE: close the saved system file handle.
+; ~~~~~~~~~~~~~~~~~~~~~
+D_Close
+	movem.l	d0/d1/a0/a1/a6,-(sp)	; Preserve the caller's registers
+	move.l	Handle(a5),d1		; Get the saved file handle
+	beq.s	.Skip			; Skip if there is no handle
+	clr.l	Handle(a5)		; Clear the saved handle before closing
+	move.l	DosBase(a5),a6		; Load the DOS library base
+; _LVOClose()
+;   Library name: dos.library
+;   Short description: Close a file or device
+;   C declaration: BOOL Close(BPTR file);
+;   Assembler register usage: success = Close(file)
+;                               D0            D1
+;   Input clarifications: file - handle returned by Open
+;   Struct details of interest: NA
+;   Results: success - nonzero on success; 0 on failure; not checked here
+	jsr	_LVOClose(a6)		; Close the file or device
+.Skip	movem.l	(sp)+,d0/d1/a0/a1/a6	; Restore the saved registers
+	rts
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 	MONITOR
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+InMonitor
+; - - - - - - - - - - - - -
+	bsr	Prg_FirstRun		; Autorise? / Check whether this program may continue
+	tst.l	Edit_Segment(a5)	; Is the editor loaded?
+	beq.s	.ErrE			; Report error 13 if it is not
+	Ijsr	L_Ed_CloseEditor	; Close the editor
+	Ijsr	L_Prg_ReSetBanks	; Remet les banques / Restore the program banks
+	bsr	Mon_Load		; Charge le moniteur / Load the monitor and resources
+	bne.s	.Err			; Handle a nonzero load result
+	Ijsr	L_Mon_In_Program	; Enter or initialize the monitor from the program
+	bne.s	.Mem			; Route a nonzero result to out-of-memory
+	Ret_Inst			; Return from the instruction
+.ErrE	moveq	#13,d0			; Select error 13
+	Ijmp	L_Error			; Raise the error
+; Bnk.Load uses -1 for a read error, but this path routes -1 to out-of-memory.
+.Err	cmp.w	#-1,d0			; Is the load result's low word -1?
+	beq.s	.Mem			; Route -1 to out-of-memory
+	Ijmp	L_DiskError		; Route other load errors to disk error
+.Mem	Ijmp	L_OOfMem		; Raise out-of-memory
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 					KILL EDITOR
+; KILL EDITOR: ne fonctionne que le pour le premier programme!
+; KILL EDITOR: only works for the first program.
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+InKillEditor
+; - - - - - - - - - - - - -
+; The guard raises an error in direct mode and exits the instruction early
+; for an accessory or a program with a previous program.
+	bsr	Prg_FirstRun		; Autorise? / Check whether the instruction may proceed
+	tst.l	Edit_Segment(a5)	; Deja ferme? / Is the editor segment absent?
+	beq.s	KEExit			; If absent, return without the shared cleanup
+; Fait un close editor d'abord
+; First close the editor if closing is enabled.
+	tst.b	PI_CloseEd(a5)		; Autorise? / Is closing enabled?
+	beq.s	CloCloX			; If not, skip closing and killing
+	Ijsr	L_Ed_CloseEditor	; Close the editor if it is open
+; Peut-on faire le KILL editor?
+; May the editor also be removed?
+	tst.b	PI_KillEd(a5)		; Autorise? / Is killing enabled?
+	beq.s	CloCloX			; If not, leave the editor segment loaded
+	tst.l	Mon_Base(a5)		; Pas si moniteur en route! / Is the monitor active?
+	bne.s	CloCloX			; Do not kill the editor while it is active
+	Ijsr	L_Ed_KillEditor		; Close the editor and free its configurations
+	bsr	Edit_Free		; Enleve de la memoire / Release the editor segment
+	bsr	Mon_Free		; Tant qu'� faire... / Release monitor segment and banks
+	lea	RunErr_NoEditor(pc),a0	; Handler can reload the editor after a program error
+	move.l	a0,Prg_JError(a5)	; Branchement en fin de programme / Set program error handler
+ 	clr.w	T_AMOState(a5)		; Mode RUN-ONLY / Set run-only state
+; Sortie commune
+; Shared cleanup, also reached when closing or killing is disabled.
+CloCloX	lea	Equ_Base(a5),a0		; Libere les equates / Address the equates allocation
+	bsr	A5_Free			; Free it and clear its pointer
+	Ijsr	L_Prg_ReSetBanks	; Remet les banques / Restore the program banks
+	move.w	ScOn(a5),d1		; Get the current program screen number plus one
+	beq.s	KEExit			; No program screen to activate
+	subq.w	#1,d1			; Convert to the screen number
+	EcCall	Active			; Activate the program screen
+KEExit	Ret_Inst			; Return from the instruction
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 			CLOSE EDITOR
+;			ne fonctionne que pour le premier programme!
+; CLOSE EDITOR: only works for the first program.
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+InCloseEditor
+; - - - - - - - - - - - - -
+; The guard can raise an error or exit the instruction without returning here.
+	bsr	Prg_FirstRun		; Check direct mode, accessory and previous program
+	tst.b	PI_CloseEd(a5)		; Autorise? / Is closing enabled?
+	beq.s	KEExit			; If not, return without the shared cleanup
+	tst.l	Edit_Segment(a5)	; Deja ferme? / Is the editor segment absent?
+	beq.s	KEExit			; If absent, return without the shared cleanup
+	Ijsr	L_Ed_CloseEditor	; Close the editor if it is open; keep its segment
+	bra.s	CloCloX			; Free equates, restore banks and activate the screen
+
+; Peut-on fermer l'editeur ?
+; May the instruction proceed? Also used by the monitor entry.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~
+Prg_FirstRun
+	tst.w	Direct(a5)		; Is direct mode active?
+	bne.s	.Err			; Direct mode is an error
+	tst.b	Prg_Accessory(a5)	; Is this an accessory?
+	bne.s	.Non			; If so, skip the calling instruction
+	move.l	Prg_Runned(a5),a0	; Un programme en dessous? / Get the running program
+	tst.l	Prg_Previous(a0)	; Is there a previous program underneath it?
+	bne.s	.Non			; If so, skip the calling instruction
+	rts				; Otherwise return to the caller
+.Non	addq.l	#4,sp			; Discard the BSR return address
+	Ret_Inst			; RTS: return from the calling instruction instead
+.Err	moveq	#17,d0			; Illegal direct mode / Select error 17
+	Ijmp	L_Error			; Raise the error rather than returning
+
+; __________________________________________________________________________
+;
+;	Erreurs RUN-ONLY
+;	Run-only error handling
+; __________________________________________________________________________
+;
+; Passed to Prg_RunIt as the run-only program's error handler.
+RunErr_RunOnly
+	move.w	#-1,-(sp)		; Push a nonzero run-only marker for the shared handler
+	bra.s	RunErr_Reload		; Continue through the shared editor-reload path
+; __________________________________________________________________________
+;
+;	Erreurs editeur ferme...
+;	Errors when the editor has been removed...
+; __________________________________________________________________________
+;
+RunErr_NoEditor
+	clr.w	-(sp)			; Push a zero marker for the non-run-only path
+RunErr_Reload
+	movem.l	a0-a1/d0-d1,-(sp)	; Save the original error context
+	move.l	Cur_Banks(a5),-(sp)	; Donnees courantes... / Save the current banks
+	move.l	Cur_Dialogs(a5),-(sp)	; Save the current dialogues
+	cmp.w	#1002,d0		; System? / Is this the SYSTEM exit code?
+	beq	TheEnd			; Exit without reloading the editor
+	bsr	Sys_VerInstall		; Si pas installe! / Check registration lengths
+	beq	TheEnd			; Exit if either length is zero
+	bsr	Reset_Request		; Requester back to AMOS / Reset the requester extension
+	bsr	Edit_Load		; Charge l'editeur / Load or reuse the editor segment
+	bne	.Again			; On load failure, try to reclaim memory
+	JJsr	L_Ed_Cold		; Initialize the editor
+	beq.s	.Ok			; Continue if initialization succeeded
+	cmp.b	#1,d0			; Out of memory? / Check the low byte of the result
+	bne	TheEnd_Editor		; Fichiers introuvables : tant pis! / Abort on other errors
+; Efface au maximum la memoire
+; Reclaim memory and retry the editor load and initialization.
+.Again	move.l	(sp),Cur_Dialogs(a5)	; Banques du programme / Restore the saved dialogues
+	move.l	4(sp),Cur_Banks(a5)	; Restore the saved banks
+	bsr	MemMaximum		; Grab as much memory as possible
+	bsr	Edit_Load		; Charge eventuellement / Retry loading the editor
+	bne.s	.AAgain			; If loading failed, consider deleting banks
+	JJsr	L_Ed_Cold		; Retry editor initialization
+	beq.s	.Ok			; Continue if it succeeded
+; Efface les banques du programme!
+; Consider deleting the program banks as a last resort.
+.AAgain	tst.w	6*4(sp)			; Un run-only? / Test the saved marker at SP+24
+	bne 	TheEnd			; Oui: on stoppe tout... / Exit for run-only
+	move.l	(sp),Cur_Dialogs(a5)	; Banques du programme / Restore the saved dialogues
+	move.l	4(sp),Cur_Banks(a5)	; Restore the saved banks
+	bsr	MemDelBanks		; Peut-on effacer les banques? / Ask to delete banks
+	beq	TheEnd_OOMem		; Exit if deletion is unavailable or declined
+	JJsr	L_Bnk.EffAll		; Efface les banques! / Delete the current banks
+	JJsr	L_Bnk.Change		; Notify extensions of the bank change
+	bsr	Edit_Load		; Essaye encore! / Retry loading the editor
+	bne	TheEnd_Editor		; Abort if loading still fails
+	JJsr	L_Ed_Cold		; Retry editor initialization
+	bne	TheEnd_Editor		; Tant pis! / Abort if initialization still fails
+; Branche � l'editeur
+; Hand the original error context to the editor.
+.Ok	tst.l	Edt_Runned(a5)			; Pas de programme >>> coldcold / Any editor program marked as run?
+	bne.s	.Go				; Keep it if present
+	move.l	Edt_List(a5),Edt_Runned(a5)	; Donc, un seul prg! / Otherwise use the editor list head
+.Go	bsr	WOption				; AMOS en 1er! / Bring AMOS forward if requested
+	move.l	(sp)+,Cur_Dialogs(a5)		; Remet les banques / Restore the saved dialogues
+	move.l	(sp)+,Cur_Banks(a5)		; Restore the saved banks
+	movem.l	(sp)+,a0-a1/d0-d1		; Restore the original error context
+	tst.w	(sp)+				; Test and discard the run-only marker
+	JJmpR	L_Ed_ErrRun,a2			; Erreurs normales / Jump to the editor error handler
+	bra	TheEnd				; Following code; the preceding jump does not fall through
+
+;	 Requester back to AMOS
+; The Request extension installs its screen-reset hook in extension slot 2.
+; Its hook selects the AMOS requester via REQUEST ON.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Reset_Request
+	move.l	ExtAdr+2*16+4(a5),d0	; Request= ext #2 / Get slot 2's default hook
+	beq.s	.Skip			; Do nothing if no hook is installed
+	move.l	d0,a0			; Put the hook address in A0
+	jsr	(a0)			; Call the installed hook
+.Skip	rts				; Return to the caller
+
+;	Recupere autant de memoire que possible
+;	Try to recover as much memory as possible.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+MemMaximum
+	JJsr	L_ClearVar			; Plus de variable / Clear variables and associated resources
+	move.w	#-2,DefFlag(a5)			; Plus d'ecran / Reset without creating a default screen
+	JJsr	L_DefRun1			; Reset graphics and remove existing program screens
+	move.l	PI_ParaTrap+16(a5),-(sp)	; Lignes sprites, MINI! / Save configured sprite-buffer lines
+	move.l	#20,PI_ParaTrap+16(a5)		; Temporarily use 20 lines
+	JJsr	L_DefRun2			; Finish the reset using that sprite-buffer size
+	move.l	(sp)+,PI_ParaTrap+16(a5)	; Restore the configuration value
+	move.l	#10000*1024,d0			; Demande 10 megas de CHIP! / Request 10,240,000 bytes
+; MemChip flushes registered memory routines only if the first allocation fails,
+; then retries. A successful allocation is not retained or freed in this block.
+	SyCall	MemChip				; Request public chip memory; ignore the result
+	tst.l	Mon_Base(a5)			; Libere le moniteur / Is the monitor active?
+	bne.s	.Skip				; Keep it if active
+	bsr	Mon_Free			; Otherwise free the monitor segment and banks
+.Skip	rts					; Return to the recovery path
+
+; 	Ligne de confirmation de l'effacement du programme courant...
+;	Confirmation dialog before deleting the current program's banks.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+MemDelBanks
+	movem.l	a2-a6/d2-d7,-(sp)	; Save the caller's registers
+	JJsr	L_Bnk.GetLength		; Longueur des banques / Get normal, bob and icon sizes
+	add.l	d2,d0			; Add icon size to normal bank size
+	add.l	d1,d0			; Add bob size
+	beq	.Tanpi			; Si zero: on ne fait rien! / Stop if the 32-bit sum is zero
+
+	bsr	.Puzzle			; Ouvre l'ecran / Get resource addresses
+	move.l	a1,a0			; Pass the graphics resource
+	moveq	#EcFsel,d0		; Use the file-selector screen number
+	move.l	#640,d1			; Screen width
+	moveq	#48,d2			; Screen height
+	moveq	#0,d3			; No flashing colour
+	moveq	#-1,d4			; Use the resource's interlace mode
+	JJsrR	L_Dia_RScOpen,a3	; Open the resource screen
+	bne.s	.Tanpi			; Stop if opening failed
+	bsr	ReCop			; Wait for vertical blank and rebuild the copper lists
+
+	bsr	.Puzzle			; Demarre le DBL / Get resources for the dialog
+	moveq	#0,d0			; Dialog X position
+	moveq	#0,d1			; Dialog Y position
+	moveq	#0,d2			; Input variable 0
+	moveq	#0,d3			; Input variable 1
+	moveq	#0,d4			; Input variable 2
+	moveq	#0,d5			; Dialog flags
+	move.l	#512,d6			; Taille du buffer / Dialog buffer size
+	lea	.DBL(pc),a0		; Pass the embedded dialog program
+	JJsrR	L_Dia_RunQuick,a3	; Run it: D0 = error, D1 = response
+
+	movem.l	d0/d1,-(sp)		; Save the dialog result
+	EcCalD	Del,EcFsel		; Efface l'ecran / Delete the dialog screen
+	movem.l	(sp)+,d0/d1		; Restore the result
+
+	tst.l	d0			; Did the dialog report an error?
+	bne.s	.Tanpi			; If so, do not allow deletion
+	cmp.w	#2,d1			; Is the response's low word 2?
+	beq.s	.Out			; If so, return zero
+	moveq	#1,d0			; Any other error-free response permits deletion
+	bra.s	.Out
+.Tanpi	moveq	#0,d0			; Deletion is not permitted
+.Out	movem.l	(sp)+,d2-d7/a2-a6	; Restore the saved registers
+	rts				; Return D0 and its zero/nonzero flags
+; Retourne les adresses dans la banque par defaut
+; Return addresses within the default resource bank.
+.Puzzle	move.l	Sys_Resource(a5),a0	; Get the resource base
+	move.l	a0,a1
+	add.l	2+0(a0),a1		; Base des graphiques / Graphics address in A1
+	move.l	a0,a2
+	add.l	2+4(a0),a2		; Base des messages / Message address in A2
+	add.l	2+8(a0),a0		; Base des programmes / Program address in A0
+	rts
+; Petit DBL de gestion de la ligne
+; Embedded length-prefixed dialog program; text comes from the resource bank.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+.DBL	dc.w	.Fin-.Debut		; Length of the dialog bytes, including the NUL
+.Debut	dc.b	"SI	SW,SH;"		; Size the dialog from the current screen
+	dc.b	"BA	0,0;"		; Set the dialog base position
+	dc.b 	"BO	0,0,1,SX,SY;"	; Draw the surrounding box
+	dc.b	"PO	21MECX,4,21ME,0,7;"	; Print outlined resource message 21
+	dc.b	"PO	22MECX,14,22ME,2,3;"	; Print outlined resource message 22
+; Button 1 draws an image and message 3; its change routine quits the dialog.
+	dc.b	"BU	1,16,SY22-,64,16,0,0,1;[UN 0,0,13BP+; PR 3MECXBP+,4,3ME,7;][BQ;]"
+	dc.b	"KY	13,0;"		; Associate Enter with button 1
+; Button 2 draws an image and message 4; its change routine quits the dialog.
+	dc.b	"BU	2,SX72-,YA,XBXA-,YBYA-,0,0,1;[UN 0,0,13BP+; PR 4MECXBP+,4,4ME,7;][BQ;]"
+	dc.b	"KY	27,0;"		; Associate Escape with button 2
+	dc.b	"BU	3,0,0,SX,SY,0,0,0;[][SM;]"	; Zone 3 moves the screen
+; Control-C can end RU with response 0, which the caller accepts if D0 is zero.
+	dc.b	"RU	0,3;"		; Run without a timer; clear pending keys and clicks
+	dc.b	"EX;",0			; Exit the dialog program and terminate the string
+.Fin	even				; Align the following data
+
+; Fait passer l'AMOS en 1er juste avant le lancement du programme
+; Bring AMOS to the front when the startup display flag requests it.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+WOption	tst.b	WBench(a5)	; Is the display request still set?
+	beq.s	.Skip		; If not, leave the screen order unchanged
+	EcCalD	AMOS_WB,1	; Request AMOS in front of Workbench
+	clr.b	WBench(a5)	; Consume the request
+.Skip	rts			; Return to the caller
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 					Trouve le directory courant >
+;					>>> Buffer + 384
+; Reconstruct a directory path at Buffer + 384.
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+AskDir
+; - - - - - - - - - - - - -
+	move.l	Buffer(a5),a0		; Get the shared work buffer
+	clr.w	(a0)			; Prepare an empty path for Lock
+	clr.w	384(a0)			; Clear the beginning of the output
+	move.l	a0,d1			; An empty name selects the current directory
+	moveq	#-2,d2			; ACCESS_READ: request a shared lock
+; _LVOLock()
+;   Library name: dos.library
+;   Short description: Obtain a lock on a file or directory
+;   C declaration: BPTR Lock(CONST_STRPTR name, LONG type);
+;   Assembler register usage: lock = Lock(name, type)
+;                              D0          D1    D2
+;   Input clarifications: name - empty string; type - shared lock;
+;                         A6 = dos.library base, set by DosCall
+;   Struct details of interest: NA
+;   Results: lock - lock on the current directory; 0 on failure
+	DosCall	_LVOLock
+	tst.l	d0			; Was a lock obtained?
+	bne.s	AskDir2			; Build the path using the acquired lock
+	rts				; Return zero with an empty output on failure
+; - - - - - - - - - - - - -
+; Input: D0 = initial lock. This routine releases it and each parent lock.
+; ParentDir and Examine failures can produce an incomplete path without an error.
+AskDir2
+; - - - - - - - - - - - - -
+	clr.l	-(sp)			; Push a sentinel below the locks
+ADir0:	move.l	d0,-(sp)		; Save this lock for the downward pass
+	move.l	d0,d1			; Pass it to ParentDir
+; _LVOParentDir()
+;   Library name: dos.library
+;   Short description: Obtain a lock on the parent directory
+;   C declaration: BPTR ParentDir(BPTR lock);
+;   Assembler register usage: parent = ParentDir(lock)
+;                               D0                D1
+;   Input clarifications: lock - lock on a file or directory;
+;                         A6 = dos.library base, set by DosCall
+;   Struct details of interest: NA
+;   Results: parent - parent lock; 0 at the root or on failure
+	DosCall	_LVOParentDir
+	tst.l	d0			; Is there another parent lock?
+	bne.s	ADir0			; Save it and continue upwards
+; No IoErr check distinguishes the root from a ParentDir failure.
+* Redescend les LOCKS en demandant le NOM!
+; Walk back down the locks, asking for each name.
+	move.l	Buffer(a5),a2		; Get the work buffer
+	lea	384(a2),a2		; Start the output at Buffer + 384
+	clr.b	(a2)			; Start with an empty string
+	moveq	#":",d2			; Use a colon after the first name
+ADir1:	move.l	(sp)+,d1		; Pop the next lock or sentinel
+	beq.s	ADir4			; Stop at the sentinel
+	move.l	Buffer(a5),a1		; Use the buffer as a FileInfoBlock
+	movem.l	d1/d2/a1/a2,-(sp)	; Save the lock, separator and buffer pointers
+	move.l	a1,d2			; Pass the FileInfoBlock address
+; _LVOExamine()
+;   Library name: dos.library
+;   Short description: Read information about the locked object
+;   C declaration: BOOL Examine(BPTR lock, struct FileInfoBlock *infoBlock);
+;   Assembler register usage: success = Examine(lock, infoBlock)
+;                                D0               D1     D2
+;   Input clarifications: infoBlock - longword-aligned writable FileInfoBlock;
+;                         A6 = dos.library base, set by DosCall
+;   Struct details of interest: fib_FileName starts at offset 8
+;   Results: success - nonzero on success; 0 on failure
+	DosCall	_LVOExamine
+	movem.l	(sp)+,d1/d2/a1/a2	; Restore the saved lock and pointers
+	tst.l	d0			; Did Examine succeed?
+	beq.s	ADir3			; Skip this name on failure, but still unlock
+	lea	8(a1),a1		; Address fib_FileName
+; No output-length check is made while copying names.
+ADir2:	move.b	(a1)+,(a2)+	; Copy the name, including its NUL
+	bne.s	ADir2
+	move.b	d2,-1(a2)		; Replace the NUL with the separator
+	clr.b	(a2)			; Terminate the path after the separator
+	moveq	#"/",d2			; Separate later names with slashes
+; _LVOUnLock()
+;   Library name: dos.library
+;   Short description: Release a file or directory lock
+;   C declaration: void UnLock(BPTR lock);
+;   Assembler register usage: UnLock(lock)
+;                                    D1
+;   Input clarifications: lock - saved lock from this traversal;
+;                         A6 = dos.library base, set by DosCall
+;   Struct details of interest: NA
+;   Results: None
+ADir3	DosCall	_LVOUnLock		; Release this lock, including the original
+	bra.s	ADir1			; Process the next saved lock
+ADir4	moveq	#0,d0			; Return zero even if a lookup failed
+	rts
+
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 					Source: Memory.s
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+;	Gestion de liste simple NEXT.l LONG.l
+;	Singly linked list elements: next pointer and length as longwords.
+
+; Cree un element de liste en CHIP MEM
+; Create a list element in cleared, public chip memory.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Lst.ChipNew
+	move.l	#Chip|Clear|Public,d1	; Select chip, cleared and public memory flags
+	bra.s	Lst.Cree		; Create and link the element using those flags
+; Cree une element de liste en FAST MEM
+; Create a list element in cleared public memory; fast memory is not required.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Lst.New
+	move.l	#Clear|Public,d1	; Select flags, then fall through to Lst.Cree
+; Cree un �l�ment en tete de liste A0 / longueur D0 / Memoire D1
+; Create an element at the head of the list.
+; A0 = address of the list-head pointer, D0 = payload length, D1 = memory flags.
+; On success A1 and D0 point to the element; on failure A1 is zero and Z is set.
+; On failure D0 retains the requested allocation size; use Z to detect failure.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Lst.Cree
+	movem.l	a0/d0,-(sp)		; Save the list-head address and payload length
+	addq.l	#8,d0			; Include both header longwords; no overflow check
+	SyCall	MemReserve		; Allocate with D1 flags; A0 is zero on failure
+	move.l	a0,a1			; Keep the allocated element address
+	movem.l	(sp)+,a0/d1		; Restore list-head address and payload length
+	beq.s	.Out			; Leave the list unchanged if allocation failed
+	move.l	(a0),(a1)		; Link the element to the previous head
+	move.l	a1,(a0)			; Make the element the new head
+	move.l	d1,4(a1)		; Store the payload length after the link
+	move.l	a1,d0			; Return the element address in D0
+.Out	rts				; On success, payload starts at A1 + 8
+
+; Efface une liste entiere A0
+; Delete every element in the list whose head pointer is addressed by A0.
+; ~~~~~~~~~~~~~~~~~~~~~~~~
+Lst.DelAll
+	bra.s	.In		; Test the list before attempting a deletion
+.Loop	move.l	d0,a1		; Pass the current head to Lst.Del
+	bsr	Lst.Del		; Unlink and free it
+.In	move.l	(a0),d0		; Read the current head
+	bne.s	.Loop		; Repeat until the list is empty
+	rts			; Return with D0 zero and Z set
+; Efface un �l�ment de liste A1 / Debut liste A0
+; Delete element A1 from the list whose head pointer is addressed by A0.
+; A0 and D0-D2 are restored; A1 is not preserved.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Lst.Del
+	movem.l	a0/d0-d2,-(sp)	; Save the list-head address and registers
+	move.l	a1,d0		; Keep the target element address
+	move.l	a0,a1		; Start at the list-head pointer
+	move.l	(a1),d2		; Read the first element
+	beq.s	.NFound		; An empty list has no matching element
+.Loop	move.l	a1,d1		; Keep the address of the previous link
+	move.l	d2,a1		; Inspect the next element
+	cmp.l	d0,a1		; Is it the requested element?
+	beq.s	.Found
+	move.l	(a1),d2		; Read its successor
+	bne.s	.Loop		; Continue while there is another element
+	bra.s	.NFound		; The element was not in the list
+; Enleve de la liste
+; Unlink and free the matching element.
+.Found	move.l	d1,a0		; Address the previous link
+	move.l	(a1),(a0)	; Replace it with the target's successor
+	move.l	4(a1),d0	; Get the stored payload length
+	addq.l	#8,d0		; Include the element's header
+	SyCall	MemFree		; Free D0 bytes at A1
+.NFound	movem.l	(sp)+,a0/d0-d2	; Restore the saved registers
+	rts
+
+; INSERE un �l�ment A1 en tete de liste A0
+; Insert the existing element A1 at the head of the list addressed by A0.
+; The caller must ensure the element can be linked; no checks are made here.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Lst.Insert
+	move.l	(a0),(a1)	; Link the element to the previous head
+	move.l	a1,(a0)		; Make the element the new head
+	rts
+
+; Enleve un �l�ment de liste A1 / Debut liste A0
+; Unlink element A1 from the list whose head pointer is addressed by A0.
+; The element is not freed, and its next pointer is not cleared.
+; Z is not a found/not-found result: unlinking the tail also sets Z.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Lst.Remove
+	movem.l	a0/a1/d0-d2,-(sp)	; Save the caller's registers
+	move.l	a1,d0			; Keep the target element address
+	move.l	a0,a1			; Start at the list-head pointer
+	move.l	(a1),d2			; Read the first element
+	beq.s	.NFound			; An empty list has no matching element
+.Loop	move.l	a1,d1			; Keep the address of the previous link
+	move.l	d2,a1			; Inspect the next element
+	cmp.l	d0,a1			; Is it the requested element?
+	beq.s	.Found
+	move.l	(a1),d2			; Read its successor
+	bne.s	.Loop			; Continue while there is another element
+	bra.s	.NFound			; The element was not in the list
+; Enleve de la liste
+; Replace the previous link without freeing the element.
+.Found	move.l	d1,a0			; Address the previous link
+	move.l	(a1),(a0)		; Point it to the target's successor
+.NFound	movem.l	(sp)+,a0/a1/d0-d2	; Restore the saved registers
+	rts
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 					BANQUES PROGRAMME PRECEDENT
+; Select the previous program's bank list, or the distinct edited program's list.
+; Z is set if no selection is made; D0 is restored on both paths.
+; Outside monitor and direct mode, Prg_Runned is assumed to be valid.
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+Bnk.PrevProgram
+; - - - - - - - - - - - - -
+	movem.l	a0/a1/d0,-(sp)		; Save the caller's registers
+	tst.l	Mon_Base(a5)		; Pas si moniteur! / Is the monitor active?
+	bne.s	.Non			; Do not switch while it is active
+	tst.w	Direct(a5)		; Pas en mode direct! / Is direct mode active?
+	bne.s	.Non			; Do not switch in direct mode
+	move.l	Prg_Runned(a5),a0	; Un programme en dessous / Get the running program
+	move.l	Prg_Previous(a0),d0	; Get its previous program, if any
+	bne.s	.Ok			; Prefer that program's banks
+	move.l	Edt_Current(a5),d0	; NON! Un programme edite? / Is an editor program selected?
+	beq.s	.Non			; No other program is available
+	move.l	d0,a1			; Address the editor entry
+	move.l	Edt_Prg(a1),d0		; Le meme??? / Get its program structure
+	cmp.l	d0,a0			; Is it the running program?
+	beq.s	.Non			; Do not select the same program
+.Ok	move.l	d0,a0			; On grabbe / Address the selected program
+	lea	Prg_Banks(a0),a0	; Address its bank-list head pointer
+	move.l	a0,Cur_Banks(a5)	; Select that pointer; Z reflects the address
+	bra.s	.Exit
+.Non	moveq	#0,d0			; Set Z without changing Cur_Banks
+.Exit	movem.l	(sp)+,a0/a1/d0	; Restore registers without changing flags
+	rts
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 					BANQUE DU PROGRAMME COURANT
+; Select the running program's bank-list head pointer.
+; Prg_Runned is assumed to be valid; the list itself may be empty.
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+Bnk.CurProgram
+; - - - - - - - - - - - - -
+	movem.l	a0/d0,-(sp)	; Save the caller's registers
+	move.l	Prg_Runned(a5),a0	; Get the running program
+	lea	Prg_Banks(a0),a0	; Address its bank-list head pointer
+	move.l	a0,Cur_Banks(a5)	; Select it; flags reflect this address, not the list contents
+	movem.l	(sp)+,a0/d0	; Restore the saved registers without changing flags
+	rts
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 					CHANGEMENT DANS LES BANQUES
+; Notify extension hooks and refresh the graphics sprite-bank pointer.
+; The final flags reflect the caller's original D0.W, not the callback results.
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+Bnk.Change
+; - - - - - - - - - - - - -
+	movem.l	a0-a3/d0-d7,-(sp)	; Save the caller's registers
+; Appelle les extensions
+; Call each installed bank-change hook in ascending extension-slot order.
+; ~~~~~~~~~~~~~~~~~~~~~~
+	lea	ExtAdr(a5),a0		; Address the first extension slot
+	moveq	#26-1,d0		; Examine all 26 slots
+.ELoop	move.l	12(a0),d1		; Get this slot's bank-change hook
+	beq.s	.ESkip			; Skip an empty hook
+	move.l	d1,a1			; Put the hook address in A1
+	movem.l	a0/d0,-(sp)		; Preserve the slot address and loop counter
+	move.l	d1,a1			; Reload the same hook address
+	move.l	Cur_Banks(a5),a0	; Address the current list-head pointer
+	move.l	(a0),a0			; Pass the first bank node, or zero, in A0
+	jsr	(a1)			; Call the extension hook
+	movem.l	(sp)+,a0/d0		; Restore the slot address and loop counter
+.ESkip	lea	16(a0),a0		; Advance to the next extension slot
+	dbra	d0,.ELoop
+; Recherche la banque de sprites
+; Look up bank 1 and pass the resulting A1 to the sprite system.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; GetBobs tests the bank type, but this code does not test its result.
+; If bank 1 has another type, GetBobs still leaves its address in A1.
+	JJsr	L_Bnk.GetBobs		; Find bank 1 and test its bob/sprite flag
+	SyCall	SetSpBank		; Set the sprite-bank pointer from A1
+; Ok!
+; ~~~
+	movem.l	(sp)+,a0-a3/d0-d7	; Restore the caller's registers
+	tst.w	d0			; Set flags from the caller's original D0.W
+	rts
+
+;	IFNE	Debug
+; The IFNE/ENDC markers are comments here; these routines are assembled.
+; CIA-A bit 6 is the active-low port 0 fire input, usually the left mouse button.
+; $DFF180 is colour register 0; its previous value is not restored here.
+PreBug 	btst	#6,$BFE001		; Test the port 0 fire input
+	beq.s	BugBug			; Enter the debug routine if pressed
+	rts				; Otherwise return
+BugBug	movem.l	d0-d2/a0-a2,-(sp)	; Save registers used by the routine
+.Ll	move.w	#$FF0,$DFF180		; Write yellow to colour register 0
+ 	btst	#6,$BFE001		; Test the input again
+	bne.s	.Ll			; Wait until it is pressed
+	move.w	#20,d0			; Set the outer busy-loop counter
+.L0	move.w	#10000,d1		; Set the inner busy-loop counter
+.L1	move.w	d0,$DFF180		; Write the current counter as a colour
+	dbra	d1,.L1			; Repeat the inner loop
+	dbra	d0,.L0			; Count down the outer loop
+	btst	#6,$BFE001		; Test the input after the delay
+	beq.s	.Ill			; If pressed at this check, trigger ILLEGAL
+	movem.l	(sp)+,d0-d2/a0-a2	; Otherwise restore registers
+	rts
+.Ill	EcCalD	AMOS_WB,0		; Request Workbench in front of AMOS
+	movem.l	(sp)+,d0-d2/a0-a2	; Restore registers
+	illegal				; Trigger the CPU's illegal-instruction exception
+	rts				; Return if execution resumes here
+;	ENDC
+
+
+; Inclusion de la verification
+; Include the source-management and verification routines at assembly time.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	Include	"+Verif.s"		; Assemble the included source here; not a runtime call
+
+; Charge le moniteur et l'editeur en mode debug
+; Include the monitor and editor in the resident code when Debug equals 2.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	IFNE	Debug=2			; Assemble this branch only for Debug=2
+Mon_Debug	Include	"+Monitor.s"	; Label the built-in monitor and include its source
+Edit_Debug	Include "+Edit.s"	; Label the built-in editor and include its source
+	ENDC				; End the Debug=2 branch
+	IFEQ	Debug=2			; Assemble this branch for other Debug values
+Mon_Debug				; Placeholder label; no monitor source included here
+Edit_Debug				; Placeholder label at the same address
+	ENDC				; End the non-Debug=2 branch
+
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 	CHARGEMENT / INITIALISATION - Partie amovible!
+; 	LOADING / INITIALIZATION - Removable part
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+	SECTION	"I",CODE		; Separate initialization code section; freed by Init_Fin
+; - - - - - - - - - - - - -
+
+; Assembly-time constants for the compiler extension and its token-table offsets.
+; The compiler uses matching values to recognize its control instructions.
+Ext_Nb		equ	5		; Compiler extension number
+Ext_TkCmp       equ     6		; CMPCALL
+Ext_TkCOp       equ     $14		; COMP OPTIONS
+Ext_TkTston     equ     $28		; COMP TEST ON
+Ext_TkTstof     equ     $3a		; COMP TEST OFF
+Ext_TkTst       equ     $4e		; COMP TEST
+
+; Calcul de la taille des buffers de travail
+; Calculate the total work-buffer size in bytes; EQU allocates no memory itself.
+; Cold_Start allocates this area with the library and BASIC data, then assigns
+; the work-buffer addresses backwards from the end of the area.
+;
+; Terms, in the same order as the expression and the later address setup:
+;   32                 BufLabel: label-expression buffer
+;   BbLong             BufBob: size of the BOB drawing structure in +Equ.s
+;   12*2               MnTDraw: menu-outline drawing buffer
+;   AAreaSize*5+6      AAreaBuf: AREAFILL workspace; AAreaSize is 16 in +Equ.s
+;   24                 AAreaInfo: AREAFILL information
+;   16                 BufAMSC: IFF loading buffer
+;   12                 BufCCRT: CCRT chunk buffer
+;   70*3               BufCMAP: CMAP chunk buffer
+;   4                  BufCAMG: CAMG chunk buffer
+;   20                 BufBMHD: BMHD chunk buffer
+;   108                DirFNeg: negative directory filter
+;   108                Name2: second disk-name buffer
+;   256                Name1: main name buffer
+;   TBuffer            Buffer: general-purpose buffer, 1024 bytes in +Equ.s
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+LDataWork	equ	32+BbLong+12*2+(AAreaSize*5+6)+24+16+12+70*3+4+20+108+108+256+TBuffer
+
+; Buffer dans la pile pour debuter
+; Define offsets for the temporary startup stack buffer; RS reserves offsets,
+; not stack memory. Cold_Start reserves SP_Buffer bytes and later releases them.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+		RsReset			; Start the offset counter at zero
+SP_Message	rs.l	1		; Workbench startup-message pointer, or zero
+SP_AutoLock	rs.l	1		; Auto-load file's Workbench directory lock, or zero
+SP_AutoName	rs.b	128		; Auto-load program name
+SP_Config	rs.b	128		; Configuration filename supplied by -C
+SP_DefSize	rs.l	1		; Default program-size override; initialized to zero
+SP_DosBase	rs.l	1		; dos.library base
+SP_IntBase	rs.l	1		; intuition.library base
+SP_Command	rs.l	2		; Saved startup D0 length, then A0 argument pointer
+SP_WSegment	rs.l	1		; Loaded amos.library segment list BPTR
+SP_WBench	rs.w	1		; Workbench flag in the first byte; -W clears it
+SP_CommandLine	rs.l	1		; Pointer to remaining CLI arguments, or zero
+SP_Buffer	equ	__RS		; Total buffer size in bytes: 294
+
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 	DEMARRAGE A FROID
+;   COLD START
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+Hunk_2
+Cold_Start
+; - - - - - - - - - - - - -
+	move.l	sp,SaveSp ; Save existing stack pointer
+
+; Reserve un buffer dans la pile, pour travailler
+; Reserve a buffer on the stack, to work with
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+; Allocates stack space for a buffer:
+; lea — Load Effective Address (compute an address, don't fetch the contents)
+; -SP_Buffer(sp) — the address SP_Buffer bytes below the current stack pointer
+; sp — load that address into the stack pointer itself
+	
+	lea	-SP_Buffer(sp),sp
+
+; Store A0 = argument pointer, D0 = argument length
+; in stack buffer at location SP_Command(sp). MOVEM stores D0 before A0.
+
+	movem.l	a0/d0,SP_Command(sp)
+
+; Init dos.library
+; ~~~~~~~~~~~~~~~~
+	moveq	#0,d0
+	lea	DosName,a1
+	move.l	$4.w,a6
+
+; _LVOOpenLibrary()
+;   Library name: OpenLibrary 
+;   Short description: Gain access to a library
+;   C-declaration: struct Library *OpenLibrary(STRPTR, ULONG);  
+;   Assembler register usage: library = OpenLibrary(libName, version)
+;                               D0                    A1       D0   
+;   Input clarifications: NA
+;   Struct details of interest: NA 
+;   Results: library - a library pointer for a successful open, else zero
+;   Further details: http://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_2._guide/node0367.html		
+	jsr	_LVOOpenLibrary(a6)
+
+	move.l	d0,SP_DosBase(sp)
+
+; Init INTUITION library / Find version!
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	move.l	$4.w,a6
+	moveq	#0,d0
+
+	move.l	d0,d3 ; Dead code as d3 is not re-used in this context     
+	
+	lea	IntName(pc),a1
+
+; _LVOOpenLibrary()
+;   Library name: OpenLibrary 
+;   Short description: Gain access to a library
+;   C-declaration: struct Library *OpenLibrary(STRPTR, ULONG);  
+;   Assembler register usage: library = OpenLibrary(libName, version)
+;                               D0                    A1       D0   
+;   Input clarifications: NA
+;   Struct details of interest: NA 
+;   Results: library - a library pointer for a successful open, else zero
+;   Further details: http://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_2._guide/node0367.html		
+	jsr	_LVOOpenLibrary(a6)
+
+	move.l	d0,SP_IntBase(sp)
+
+; CLI ou WORKBENCH?
+; CLI or WORKBENCH?
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	clr.l	SP_WSegment(sp)
+	clr.l	SP_Message(sp)
+	clr.l	SP_AutoLock(sp)
+	clr.l	SP_DefSize(sp)
+	clr.w	SP_AutoName(sp)
+	clr.w	SP_Config(sp)
+	clr.l	SP_CommandLine(sp)
+	move.b	#1,SP_WBench(sp)
+
+; Workbench?
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	sub.l	a1,a1
+	move.l	$4.w,a6
+
+; _LVOFindTask()
+;   Library name: FindTask 
+;   Short description: Find a task with the given name or find oneself
+;   C-declaration: struct Task *FindTask(STRPTR);   
+;                  struct Process *FindTask(STRPTR);  
+;   Assembler register usage: task = FindTask(name)
+;                              D0              A1    
+;   Input clarifications: NA
+;   Struct details of interest: From struct Process
+;                               ...
+;                               BPTR    pr_CLI;		/* pointer to CommandLineInterface	    */ 
+;                               ...
+;								Structure Offsets: http://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_2._guide/node0551.html	
+;                               ... 
+;								$00ac   172  pr_CLI
+;                               ...
+;   Results: task - pointer to the task (or Process)
+;
+;            Struct Task details: http://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_2._guide/node008E.html#line25
+;            Struct Process details: http://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_2._guide/node0078.html#line38
+;
+;            In this use case a struct Process reference will be returned as the program in memory IS a process.
+;
+;   Further details: http://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_2._guide/node0352.html	
+	jsr	_LVOFindTask(a6)
+
+	move.l	d0,a0
+	tst.l	$ac(a0)
+	bne.s	FromCLI
+
+; Recupere le message
+; Retrieve the message
+; ~~~~~~~~~~~~~~~~~~~
+	move.l	$4.w,a6
+	lea	$5c(a0),a0
+	move.l	a0,-(sp)
+
+; _LVOWaitPort()
+;   Library name: WaitPort 
+;   Short description: Wait for a given port to be non-empty
+;   C-declaration: struct Message *WaitPort(struct MsgPort *);   
+;   Assembler register usage: message = WaitPort(port)
+;                               D0                A0    
+;   Input clarifications: port - a pointer to the message port
+;   Struct details of interest: NA 
+;   Results: message - a pointer to the first available message
+;   Further details: http://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_2._guide/node038C.html	
+	jsr	-384(a6)		WaitPort
+
+	move.l	(sp)+,a0
+
+; _LVOGetMsg()
+;   Library name: GetMsg 
+;   Short description: Get next message from a message port
+;   C-declaration: struct Message *GetMsg(struct MsgPort *);   
+;   Assembler register usage: message = GetMsg(port)
+;                               D0              A0    
+;   Input clarifications: port - a pointer to the receiver message port
+;   Struct details of interest: NA 
+;   Results: message - a pointer to the first message available
+;   Further details: http://amigadev.elowar.com/read/ADCD_2.1/Includes_and_Autodocs_2._guide/node035A.html 	
+	jsr	-372(a6)		GetMsg
+
+	move.l 	d0,SP_Message(sp)
+	move.l 	d0,a2
+	
+	moveq	#-1,d2 ; Indicates no directory was found
+
+; Change le directory >>> directory AMOS
+; Change the directory >>> AMOS directory
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; sm_ArgList points to an array of WBArg structures.
+; Use the first argument's wa_Lock as the current directory.
+	move.l	$24(a2),d0
+	beq.s	.PaLock		; No argument list supplied
+	move.l	d0,a0
+	move.l	(a0),d2		; First WBArg.wa_Lock
+	beq.s	.PaLock		; No lock: keep the current directory
+	move.l	d2,d1
+	move.l	SP_DosBase(sp),a6
+
+; _LVOCurrentDir()
+;   Library name: CurrentDir
+;   Short description: Set the current directory
+;   C-declaration: BPTR CurrentDir(BPTR lock);
+;   Assembler register usage: oldLock = CurrentDir(lock)
+;                               D0                  D1
+;   Input clarifications: lock - a lock on the new current directory
+;   Struct details of interest: NA
+;   Results: oldLock - the previous current directory lock
+	jsr	_LVOCurrentDir(a6)
+.PaLock
+; Un programme � charger?
+; A program to load?
+; ~~~~~~~~~~~~~~~~~~~~~~~
+; Only auto-load a file when the Workbench message has exactly two arguments.
+; sm_NumArgs is at offset $1C in the WBStartup message.
+	cmp.l	#2,$1c(a2)
+	bne.s	.PaAuto
+; Get the sm_ArgList pointer; the second WBArg starts 8 bytes into the list.
+	move.l	$24(a2),d0
+	beq.s	.PaAuto
+	move.l	d0,a2
+; Save the second WBArg's directory lock and get its name.
+	move.l	8(a2),SP_AutoLock(sp)	; wa_Lock
+	move.l	12(a2),d0		; wa_Name
+	beq.s	.PaAuto
+; Copy the NUL-terminated name into the auto-load buffer.
+	move.l	d0,a0
+	lea	SP_AutoName(sp),a1
+.Cop	move.b	(a0)+,(a1)+
+	bne.s	.Cop
+; d2 holds the first WBArg's wa_Lock; if nonzero, it was already made current.
+	tst.l	d2
+	bne.s	.PaAuto
+; Otherwise, use the second WBArg's lock as the current directory if present.
+	move.l	SP_AutoLock(sp),d1
+	beq.s	.PaAuto
+	move.l	SP_DosBase(sp),a6
+
+; _LVOCurrentDir()
+;   Library name: CurrentDir
+;   Short description: Set the current directory
+;   C-declaration: BPTR CurrentDir(BPTR lock);
+;   Assembler register usage: oldLock = CurrentDir(lock)
+;                               D0                  D1
+;   Input clarifications: lock - a lock on the new current directory
+;   Struct details of interest: NA
+;   Results: oldLock - the previous current directory lock
+	jsr	_LVOCurrentDir(a6)
+; Continue startup; CommandX uses these fields if an auto-load name was found.
+.PaAuto	bra	CommandX
+
+; CLI!
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; Restore the CLI command-line pointer (A0) and byte length (D0).
+FromCLI	movem.l	SP_Command(sp),a0/d0
+; If there is at most one byte, skip parsing and continue startup.
+	cmp.w	#1,d0
+	bls	CommandX
+; Terminate the command line at the length supplied by the CLI.
+	clr.b	-1(a0,d0.w)
+; Explore la ligne de commande
+; Parse the command line
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; Saute le d�but
+; Skip leading spaces
+.Cli0	move.b	(a0)+,d0		; Read the next command-line character
+	beq	CommandX		; End of line: continue startup
+	cmp.b	#" ",d0		; Check for a leading space
+	beq.s	.Cli0		; Skip spaces
+	cmp.b	#"-",d0		; Check for an option prefix
+	beq.s	.CliO		; Parse the option
+; Nom du programme � charger?
+; Name of the program to load?
+	subq.l	#1,a0		; Back up to include the first name character
+	lea	SP_AutoName(sp),a1	; Destination for the program name
+	bsr	.CliNom		; Parse the program name
+.Spc	cmp.b	#" ",(a0)+		; Check for spaces after the program name
+	beq.s	.Spc		; Skip each space
+	subq.l	#1,a0		; Back up to the first remaining argument
+; Stocke le debut command line
+; Save the pointer to the remaining command line.
+	move.l	a0,SP_CommandLine(sp)	; Save the remaining command-line pointer
+	bra	CommandX		; Continue startup
+; Options
+.CliO	move.b	(a0)+,d0		; Read the option letter
+	beq	.CliE			; A missing letter is invalid
+; Convert a lowercase option letter to uppercase.
+	cmp.b	#"a",d0		; Is it below lowercase a?
+	bcs.s	.PAm			; If so, no conversion is needed
+	cmp.b	#"z",d0		; Is it above lowercase z?
+	bhi.s	.PAm			; If so, no conversion is needed
+	sub.b	#$20,d0		; Convert lowercase ASCII to uppercase
+.PAm	cmp.b	#"C",d0		; Is this the -C config option?
+	beq	.ClioC			; Parse its filename
+	cmp.b	#"W",d0		; Is this the -W option?
+	beq	.ClioW			; Update the Workbench flag
+; Erreur dans la command line
+; Error in the command line
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~
+.CliE	move.l	#Panic_Command,Panic	; Set the invalid-command error
+	bra	Boot_Fatal		; Abort startup
+; Option -C "fichier config"
+; Option -C "configuration file"
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~
+.ClioC	lea	SP_Config(sp),a1	; Destination for the config filename
+	bsr	.CliNom		; Parse the config filename
+	bra.s	.Cli0			; Continue scanning the command line
+; Option -W "workbench"
+; Option -W "Workbench"
+; ~~~~~~~~~~~~~~~~~~~~~
+.ClioW	clr.b	SP_WBench(sp)		; Clear the Workbench flag
+	bra.s	.Cli0			; Continue scanning the command line
+; Prend un nom dans la command line
+; Read a name from the command line
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; Use spaces by default; a single or double quote changes the delimiter.
+.CliNom	move.b	#" ",d1		; Default name delimiter is a space
+	move.b	(a0),d0		; Inspect the first name character
+	beq.s	.Clin1			; Empty name: terminate the destination
+	cmp.b	#'"',d0		; Does the name start with a double quote?
+	beq.s	.ClinB			; Use it as the delimiter
+	cmp.b	#"'",d0		; Does the name start with a single quote?
+	bne.s	.Clin0			; Otherwise keep the space delimiter
+; Use the opening quote as the name's closing delimiter.
+.ClinB	move.b	d0,d1		; Save the selected delimiter
+	addq.l	#1,a0			; Skip the opening quote
+.Clin0	move.b	(a0),d0		; Read the next name character
+	beq.s	.Clin1			; End of line: finish the name
+	addq.l	#1,a0			; Advance the input pointer
+	cmp.b	d0,d1			; Has the delimiter been reached?
+	beq.s	.Clin1			; Finish the name
+	move.b	d0,(a1)+		; Append this character to the name
+	bra.s	.Clin0			; Continue reading
+; Terminate the extracted name with a NUL byte.
+.Clin1	clr.b	(a1)			; NUL-terminate the name
+	rts
+; Fin de l'exploration des commandes
+; End of command-line parsing
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+CommandX
+; Charge amos.library: differents essais si pas installe!
+; Load amos.library, trying alternate locations if it is not already installed.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	move.l	SP_DosBase(sp),a6	; Load the DOS library base for LoadSeg
+	lea	LibName2(pc),a0		; APSystem/amos.library: first location to try
+	move.l	a0,d1			; Pass the NUL-terminated path in D1
+; _LVOLoadSeg()
+;   Library name: dos.library
+;   Short description: Load an executable and return its segment list
+;   C declaration: BPTR LoadSeg(CONST_STRPTR name);
+;   Assembler register usage: segList = LoadSeg(name)
+;                               D0       D1
+;   Input clarifications: name - NUL-terminated path to the executable
+;   Struct details of interest: NA
+;   Results: segList - BPTR to the loaded segment list; 0 on failure
+	jsr	_LVOLoadSeg(a6)
+	tst.l	d0			; Zero means this location did not load
+	bne.s	.Ok			; Non-zero segment list means success
+	lea	LibName3(pc),a0		; libs/amos.library: try the second location
+	move.l	a0,d1			; Pass the second path in D1
+; _LVOLoadSeg()
+;   Library name: dos.library
+;   Short description: Load an executable and return its segment list
+;   C declaration: BPTR LoadSeg(CONST_STRPTR name);
+;   Assembler register usage: segList = LoadSeg(name)
+;                               D0       D1
+;   Input clarifications: D1 points to LibName3, the second candidate path
+;   Struct details of interest: NA
+;   Results: Segment-list BPTR in D0; 0 if this location cannot be loaded
+	jsr	_LVOLoadSeg(a6)
+	tst.l	d0			; Check whether the second attempt succeeded
+	bne.s	.Ok
+	lea	LibName1(pc),a0		; libs:amos.library: try the LIBS: assign
+	move.l	a0,d1			; Pass the final path in D1
+; _LVOLoadSeg()
+;   Library name: dos.library
+;   Short description: Load an executable and return its segment list
+;   C declaration: BPTR LoadSeg(CONST_STRPTR name);
+;   Assembler register usage: segList = LoadSeg(name)
+;                               D0       D1
+;   Input clarifications: D1 points to LibName1, the final candidate path
+;   Struct details of interest: NA
+;   Results: Segment-list BPTR in D0; 0 if this location cannot be loaded
+	jsr	_LVOLoadSeg(a6)
+	tst.l	d0			; Check whether the final attempt succeeded
+	bne.s	.Ok
+	move.l	#Panic_Lib,Panic	; Message d'erreur / Set the library-load error
+	bra	Boot_Fatal		; Stop startup after all locations fail
+.Ok	move.l	d0,SP_WSegment(sp)	; Segment library pour fatal! / Save for cleanup
+	lsl.l	#2,d0			; Convert the returned BPTR to a byte address
+	addq.l	#4,d0			; Form the AMOS code entry address
+	move.l	d0,a4			; Keep the AMOS entry address in A4
+
+; Reserve la zone de datas...
+; Allocate space for the work buffers and data areas.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	move.l	#LDataWork,d0		; Longueur buffers travail / Working-buffer size
+	add.l	8(a4),d0		; + Longueur datas W / Add the library data-area size
+	add.l	#DataLong,d0		; + Longueur datas BASIC / Add the BASIC data size
+	move.l	d0,d2			; Save the total allocation size
+	move.l	#Public|Clear,d1	; Flags / Request public, cleared memory
+	move.l	$4.w,a6			; Using default system function / Load ExecBase for AllocMem
+; _LVOAllocMem()
+;   Library name: exec.library
+;   Short description: Allocate memory with the requested attributes
+;   C declaration: APTR AllocMem(ULONG byteSize, ULONG requirements);
+;   Assembler register usage: memory = AllocMem(byteSize, requirements)
+;                              D0       D0        D1
+;   Input clarifications: byteSize - number of bytes; requirements - memory flags
+;   Struct details of interest: NA
+;   Results: memory - allocated address; 0 if allocation fails
+	jsr	_LVOAllocMem(a6)
+	tst.l	d0			; Check whether memory was allocated
+	beq	.Mem			; Allocation failure: report out of memory
+	move.l	d0,a5			; Keep the start of the allocation
+	lea	LDataWork(a5),a5	; Skip the reserved work-buffer area
+	move.l	a5,a0			; Start laying out work buffers from its end
+	add.l	8(a4),a5		; Advance past the library data area
+	move.l	d0,Sys_AData(a5)	; Save the complete allocation's base address
+	move.l	d2,Sys_LData(a5)	; Save the complete allocation's size
+; Trouve toutes les adresses de buffers de travail
+; Calculate and store the addresses of the work buffers.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; A0 starts at the end of LDataWork; each negative LEA reserves space backwards.
+	lea	-32(a0),a0			; Reserve 32 bytes for label expressions
+	move.l	a0,BufLabel(a5)		; Save the label-expression buffer address
+	lea	-BbLong(a0),a0		; Reserve the BOB drawing buffer
+	move.l	a0,BufBob(a5)		; Buffer dessin d'un bob / Save its address
+	lea	-12*2(a0),a0		; Reserve two 12-byte menu-drawing buffers
+	move.l	a0,MnTDraw(a5)		; Buffer outline menus / Save their address
+	lea	-(AAreaSize*5+6)(a0),a0	; Reserve the AREAFILL workspace
+	move.l	a0,AAreaBuf(a5)		; Zone pour les AREAFILL / Save its base address
+	lea	-24(a0),a0			; Reserve 24 bytes for AREAFILL information
+	move.l	a0,AAreaInfo(a5)	; Save the AREAFILL information address
+	lea	-16(a0),a0			; Reserve the IFF loading buffer
+	move.l	a0,BufAMSC(a5)		; Buffers chargement IFF / Save its address
+	lea	-12(a0),a0			; Reserve 12 bytes for the CCRT chunk
+	move.l	a0,BufCCRT(a5)		; Save the CCRT chunk address
+	lea	-70*3(a0),a0		; Reserve 210 bytes for the CMAP chunk
+	move.l	a0,BufCMAP(a5)		; Save the CMAP chunk address
+	lea	-4(a0),a0			; Reserve 4 bytes for the CAMG chunk
+	move.l	a0,BufCAMG(a5)		; Save the CAMG chunk address
+	lea	-20(a0),a0			; Reserve 20 bytes for the BMHD chunk
+	move.l	a0,BufBMHD(a5)		; Save the BMHD chunk address
+	lea	-108(a0),a0			; Reserve 108 bytes for the directory filter
+	move.l	a0,DirFNeg(a5)		; Filtre negatif directory / Save its address
+	lea	-108(a0),a0			; Reserve 108 bytes for the second name buffer
+	move.l	a0,Name2(a5)		; Buffers nom disque / Save the disk-name buffer address
+	lea	-256(a0),a0			; Reserve 256 bytes for the main name buffer
+	move.l	a0,Name1(a5)		; Save the main name-buffer address
+	lea	-TBuffer(a0),a0		; Reserve the general-purpose buffer
+	move.l	a0,Buffer(a5)		; Save its address
+	move.w	a0,d0			; Check the final buffer address
+	and.w	#$0003,d0		; Keep the lowest two address bits
+	beq.s	.Skipu			; Zero means the address is longword-aligned
+	illegal				; Trap if the buffer layout is misaligned
+.Mem	move.l	#Panic_OOMem,Panic	; Message d'erreur panique / Set the out-of-memory error
+	bra	Boot_Fatal		; Abort startup
+.Skipu
+
+; Poke les donn�es contenues dans SP
+; Copy the data stored in the startup stack buffer.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	move.l	SP_WSegment(sp),Sys_WSegment(a5)	; Save the loaded library's segment list
+	move.l	SP_Message(sp),Sys_Message(a5)		; Save the Workbench startup message pointer
+	move.l	SP_DosBase(sp),DosBase(a5)		; Save the DOS library base
+	move.l	SP_IntBase(sp),T_IntBase(a5)		; Save the Intuition library base
+
+; Start system function of the amos.library
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	move.l	a4,Sys_WAd(a5)		; Save the loaded library's entry address
+	move.l	#"V2.0",d0		; Magic! / Pass the "V2.0" signature
+	move.w	#$0200,d1		; Version d'AMOSPro / Pass the AMOSPro version
+	jsr	12(a4)			; Call the library's start function
+	cmp.l	#"W2.0",d0		; Verifie la version de la librairie / Check the returned signature
+	beq.s	.Libok			; Continue if the signature matches
+	move.l	#Panic_Version,Panic	; Set the incompatible-library error
+	jmp	TheEnd			; Stop startup and perform cleanup
+.Libok
+
+; Stocke la version du systeme
+; Store the system version.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	move.l	$4.w,a0			; Load ExecBase
+	cmp.w	#36,$14(a0)		; Compare Exec library version with 36 (AmigaOS 2.0)
+	bcs.s	.Pa20			; Below version 36: leave WB2.0 unchanged
+	move.w	$14(a0),WB2.0(a5)	; Store ExecBase.lib_Version for later checks
+.Pa20
+
+; Charge la configuration de l'interpreteur
+; Load the interpreter configuration.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	move.l	#1005,d2			; MODE_OLDFILE: open an existing file for read/write
+	lea	SP_Config(sp),a0		; Option -C" " / Address the -C configuration name
+	tst.b	(a0)				; Was a non-empty name supplied?
+	bne.s	.Conf				; If so, try only that name
+	lea	NDatas1(pc),a0			; AMOSPro_Interpretor_Config / Default name in current directory
+	move.l	a0,d1				; Pass the name to D_OpenD1
+	jsr	D_OpenD1			; Open the file and save its handle
+	bne.s	.Open				; Continue if the open succeeded
+	lea	NDatas3(pc),a0			; s/AMOSPro_Interpretor_Config / Try the relative s directory
+	move.l	a0,d1				; Pass the second name
+	jsr	D_OpenD1			; Try opening the file
+	bne.s	.Open				; Continue if the open succeeded
+	lea	NDatas2(pc),a0			; s:AMOSPro_Interpretor_Config / Try the S: assign
+.Conf	move.l	a0,d1				; Pass the custom or final default name
+	jsr	D_OpenD1			; Try opening the file
+	bne.s	.Open				; Continue if the open succeeded
+	move.l	#Panic_Config,Panic		; Message d'erreur / Set the configuration error
+	jmp	TheEnd				; Stop startup and perform cleanup
+.Open	move.l	Buffer(a5),d2			; Use the work buffer for the next read
+	move.l	d2,a2				; Keep its address for inspecting the data
+
+; Charge les donn�es dc.w
+; Load the configuration data section.
+; ~~~~~~~~~~~~~~~~~~~~~~~
+	moveq	#8,d3			; Read the eight-byte section header
+	jsr	D_Read			; Read into Buffer, whose address is in D2
+	bne	TheEnd_Cantread		; Abort if the full header was not read
+	cmp.l	#"PId1",(a2)		; Check the configuration data section identifier
+	bne	TheEnd_Cantread		; Abort if the identifier is incorrect
+	move.l	4(a2),d3		; Get the data-section byte count from the header
+	lea	PI_Start(a5),a0		; Address the configuration data area
+	move.l	a0,d2			; Use it as the read destination
+	jsr	D_Read			; Read the data-section bytes
+	bne	TheEnd_Cantread		; Abort if the full section was not read
+; Charge les donn�es texte
+; Load the configuration text section.
+; ~~~~~~~~~~~~~~~~~~~~~~~~
+	move.l	a2,d2			; Reuse the work buffer for the section header
+	moveq	#8,d3			; Request an eight-byte header
+	jsr	D_Read			; Read the header; the returned byte count is not checked
+	cmp.l	#"PIt1",(a2)		; Check the text-section identifier
+	bne	TheEnd_Cantread		; Abort if the identifier is incorrect
+	lea	Sys_Messages(a5),a0	; Address the field that will hold the text buffer
+	move.l	4(a2),d0		; Get the text-section byte count
+	move.l	d0,d3			; Save the byte count for the read
+	move.l	#Clear|Public,d1	; Request cleared public memory
+	jsr	A5_Reserve		; Allocate the text buffer and store its address
+	beq	JTheEnd_OOMem		; Abort if the allocation fails
+	move.l	a0,d2			; Read into the allocated buffer
+	jsr	D_Read			; Read the text; the returned byte count is not checked
+	jsr	D_Close			; Close the configuration file
+; La taille du buffer specifiee efface la precedente
+; A specified buffer size overrides the configured size.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	move.l	SP_DefSize(sp),d0	; Get the startup buffer-size override
+	beq.s	.Skop			; Zero: keep the size read from the configuration
+	move.l	d0,PI_DefSize(a5)	; Otherwise, replace the configured default size
+.Skop
+; Buffer de pathact
+; Allocate the PathAct buffer.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	move.l	#256,d0			; Request 256 bytes
+	move.l	#Public|Clear,d1	; Request cleared public memory
+	lea	PathAct(a5),a0		; Address the field that will hold the buffer
+	jsr	A5_Reserve		; Allocate the buffer and store its address
+	beq	JTheEnd_OOMem		; Abort if the allocation fails
+; Trouve le path complet du systeme
+; Find the full system path.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	moveq	#1,d0				; Acces au path / Select the first system message
+	jsr	Sys_GetMessage			; Get the configured system path in A0
+	move.l	a0,d1				; Demande le lock / Pass the path to Lock
+	moveq	#-2,d2				; ACCESS_READ: request a shared lock
+; _LVOLock()
+;   Library name: dos.library
+;   Short description: Obtain a lock on a file or directory
+;   C declaration: BPTR Lock(CONST_STRPTR name, LONG type);
+;   Assembler register usage: lock = Lock(name, type)
+;                              D0          D1    D2
+;   Input clarifications: name - NUL-terminated path; type - lock access mode
+;   Struct details of interest: NA
+;   Results: lock - directory or file lock; 0 on failure
+	DosCall	_LVOLock
+	tst.l	d0				; Check the returned lock
+	beq	TheEnd_APSystem			; Abort if the system path could not be locked
+	jsr	AskDir2				; Demande le directory / Build the path and release the locks
+	move.l	Buffer(a5),a0			; Copie le directory / Address the work buffer
+	lea	384(a0),a0			; The reconstructed path starts at Buffer + 384
+	lea	Sys_Pathname(a5),a1		; Destination for the system path
+.CC	move.b	(a0)+,(a1)+			; Copy one byte, including the NUL terminator
+	bne.s	.CC				; Continue until the terminator is copied
+; Init FLOAT library
+; ~~~~~~~~~~~~~~~~~~
+	move.l	$4.w,a6			; Load ExecBase
+	moveq	#0,d0			; Accept any library version
+	lea	FloatName(pc),a1	; Request mathffp.library
+; _LVOOpenLibrary()
+;   Library name: exec.library
+;   Short description: Open a library and return its base pointer
+;   C declaration: struct Library *OpenLibrary(STRPTR name, ULONG version);
+;   Assembler register usage: library = OpenLibrary(name, version)
+;                               D0              A1    D0
+;   Input clarifications: A1 points to FloatName (mathffp.library); D0=0
+;   Struct details of interest: NA
+;   Results: Library base in D0, or NULL if the open fails
+	jsr	_LVOOpenLibrary(a6)	; Open the library; D0 is zero on failure
+	move.l	d0,FloatBase(a5)	; Save the result without checking for failure here
+; Init GRAPHICS Library
+; ~~~~~~~~~~~~~~~~~~~~~
+	moveq	#0,d0			; Accept any library version
+	lea	GfxName(pc),a1		; Request graphics.library
+; _LVOOpenLibrary()
+;   Library name: exec.library
+;   Short description: Open a library and return its base pointer
+;   C declaration: struct Library *OpenLibrary(STRPTR name, ULONG version);
+;   Assembler register usage: library = OpenLibrary(name, version)
+;                               D0              A1    D0
+;   Input clarifications: A1 points to GfxName (graphics.library); D0=0
+;   Struct details of interest: NA
+;   Results: Library base in D0, or NULL if the open fails
+	jsr	_LVOOpenLibrary(a6)	; Open the library using ExecBase in A6
+	move.l	d0,T_GfxBase(a5)	; Save the library base; zero indicates failure
+	beq	TheEnd_Cantread		; Abort startup if the library could not be opened
+; Init ICON Library
+; ~~~~~~~~~~~~~~~~~
+	tst.b	PI_Icons(a5)		; Is icon creation enabled in the configuration?
+	beq.s	.PaIco			; Skip icon setup when disabled
+	moveq	#0,d0			; Accept any library version
+	lea	IconName(pc),a1		; Request icon.library
+; _LVOOpenLibrary()
+;   Library name: exec.library
+;   Short description: Open a library and return its base pointer
+;   C declaration: struct Library *OpenLibrary(STRPTR name, ULONG version);
+;   Assembler register usage: library = OpenLibrary(name, version)
+;                               D0              A1    D0
+;   Input clarifications: A1 points to IconName (icon.library); D0=0
+;   Struct details of interest: NA
+;   Results: Library base in D0, or NULL if the open fails
+	jsr	_LVOOpenLibrary(a6)	; Open the library using ExecBase
+	move.l	d0,IconBase(a5)		; Save the library base
+	beq.s	.PaIco			; Skip icon setup if the library could not be opened
+	move.l	d0,a6			; Use icon.library for the next call
+	moveq	#4,d0			; Nom de Def_Icon / Select the default icon name
+	jsr	Sys_GetMessage		; Get the configured name
+	jsr	Sys_AddPath		; Put the name in Name1, adding the system path if needed
+	move.l	Name1(a5),a0		; Pass the icon name to GetDiskObject
+; _LVOGetDiskObject()
+;   Library name: icon.library
+;   Short description: Load a Workbench disk object
+;   C declaration: struct DiskObject *GetDiskObject(CONST_STRPTR name);
+;   Assembler register usage: diskObject = GetDiskObject(name)
+;                                  D0                     A0
+;   Input clarifications: name - NUL-terminated name of the object
+;   Struct details of interest: DiskObject.do_CurrentX, DiskObject.do_CurrentY
+;   Results: diskObject - loaded object; 0 on failure
+	jsr	-78(a6)			; Charge! / Load the default icon
+	move.l	d0,AdrIcon(a5)		; Save the disk object for later use
+	beq.s	.PaIco			; Continue without it if loading failed
+	move.l	d0,a0			; Address the loaded DiskObject
+	move.l	#$80000000,d0		; RAZ position ecran / NO_ICON_POSITION
+	move.l	d0,$3a(a0)		; Mark DiskObject.do_CurrentX as unspecified
+	move.l	d0,$3e(a0)		; Mark DiskObject.do_CurrentY as unspecified
+.PaIco
+
+; Charge les librairies
+; Load the AMOS libraries and extensions.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	bsr	Libraries_Load		; Load the main library and configured extensions
+	bne	TheEnd_Badext		; Abort if loading failed
+	bsr	Library_Patch		; Insere les routines internes / Insert internal routines
+	bsr	Libraries_Reloc		; Relocate libraries and their parameter-handling routines
+	bne	TheEnd_Badext		; Abort if relocation failed
+	move.b	#1,Sys_LibStarted(a5)	; Flag: les librairies sont demarrees! / Mark library setup as started
+
+; Charge le fichier MOUSE
+; Load the mouse resource file.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	bsr	LdMouse			; Load the configured mouse bank, or use the default if its name is empty
+; Charge la banque FSel_Resource
+; Load the file-selector resource bank.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	bsr	LdFSel			; Load and validate the configured resource bank
+; Fait les ASSIGNS automatiques
+; Create automatic Amiga assigns.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	bsr	AutoAssigns		; Try to set up missing assigns for available AMOS directories
+
+; Demarrage des interruptions
+; Start the interrupts and the default AMOS system.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	moveq	#3,d0			; A3= fonte / 0 / Select the configured font name
+	jsr	Sys_GetMessage		; Get the font name, or an empty string
+	move.l	a0,a3			; Pass the font name in A3
+	lea	PI_ParaTrap(a5),a0	; A0= parametre demarrage / Pass the startup parameters
+	move.l	PI_AdMouse(a5),a1	; A1= mouse.bak / 0 / Pass the mouse bank address, or zero
+	lea	PI_DefEPa(a5),a2	; A2= Palette par defaut / Pass the default palette
+	moveq	#0,d0			; D0= pas afficher les ecrans / Do not display the screens
+	move.l	PI_DefAmigA(a5),d1	; D1= default amiga-a / Pass the default Amiga-A key setting
+	move.l	Sys_WAd(a5),a6		; Load the AMOS library entry address
+	jsr	(a6)			; Cold-start the default system
+	tst.l	d0			; Test the startup result
+	bne	JTheEnd			; Abort if startup failed
+	move.b	#-1,Sys_WStarted(a5)	; Mark the system as started for cleanup
+
+; Demarre les librairies
+; Start the AMOS library and extensions.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	bsr	Libraries_Init		; Initialize each loaded library in slots 0 through 26
+	bne	TheEnd_Badext		; Abort if a library rejects initialization or its number is invalid
+
+; Raz du pathact!
+; Clear the current-path string.
+; ~~~~~~~~~~~~~~~
+	move.l	PathAct(a5),a0		; Address the current-path buffer
+	clr.b	(a0)			; Write a NUL at the start, making the string empty
+
+; Charger un programme?
+; Choose a program to auto-load.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	move.l	Name1(a5),a0		; Address the temporary program-name buffer
+	clr.w	(a0)			; Start with an empty name
+	move.l	SP_AutoLock(sp),d1	; Get the selected file's directory lock
+	beq.s	.PaDir			; No lock: keep the current directory
+	move.l	DosBase(a5),a6		; Load the DOS library base
+; _LVOCurrentDir()
+;   Library name: dos.library
+;   Short description: Set the current directory
+;   C-declaration: BPTR CurrentDir(BPTR lock);
+;   Assembler register usage: oldLock = CurrentDir(lock)
+;                               D0                  D1
+;   Input clarifications: lock - a lock on the new current directory
+;   Struct details of interest: NA
+;   Results: oldLock - the previous current directory lock, not used here
+	jsr	_LVOCurrentDir(a6)	; Make the selected file's directory current
+.PaDir	lea	SP_AutoName(sp),a0	; Un programme en commande? / Auto-load name?
+	tst.b	(a0)			; Was an auto-load name supplied?
+	bne.s	.CoLo			; Use it if non-empty
+	moveq	#5,d0			; Non, essaie AUTOEXEC.AMOS / Otherwise, try AUTOEXEC.AMOS
+	jsr	Sys_GetMessage		; Get the configured default auto-execute name
+.CoLo	move.l	Name1(a5),a1		; Destination for the chosen program name
+.CoCop	move.b	(a0)+,(a1)+		; Copy the name, including its NUL terminator
+	bne.s	.CoCop			; Continue until the terminator is copied
+	move.b	SP_WBench(sp),WBench(a5)	; Flag pour test / Pass the Workbench flag to AMOS
+
+; Poke la ligne de commande dans le buffer
+; Copy the remaining command line into the startup buffer
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	move.l	SP_CommandLine(sp),d0	; Get the saved command-line pointer
+	beq.s	.Paco			; Skip if there is no remaining command line
+	move.l	d0,a0			; Source: remaining command-line text
+	move.l	Buffer(a5),a1		; Base of the startup buffer
+	lea	TBuffer-256-6(a1),a1	; Reserve space for the command-line record
+	move.l	#"CmdL",(a1)+		; Write the "CmdL" record identifier
+	move.l	a1,a2			; Save the address of the length field
+	clr.w	(a1)+			; Reserve and clear the length word
+.Cop	move.b	(a0)+,(a1)+		; Copy one character
+	bne.s	.Cop			; Continue through the NUL terminator
+	subq.l	#1,a0			; Point back to the terminator
+	sub.l	d0,a0			; Calculate the text length, excluding NUL
+	move.w	a0,(a2)			; Store the command-line length
+.Paco
+
+; Depile
+; Remove the startup buffer from the stack.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	lea	SP_Buffer(sp),sp	; Restore the stack pointer past the startup buffer
+	move.l	sp,BasSp(a5)		; Save the stack pointer for later restoration
+
+; Recupere la taille memoire totale au depart
+; Record the initial total chip and fast memory sizes.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	move.l	$4.w,a6			; Load ExecBase
+	tst.w	WB2.0(a5)		; Was Exec version 36 or newer detected?
+	bne.s	.M20			; Use total-memory queries on AmigaOS 2.0 or newer
+; En 1.3, demande simplement AVAILMEM>>> valeurs approximatives!
+; On 1.3, query available memory and estimate the totals.
+	move.l	#Public|Chip,d1		; Request available public chip memory
+; _LVOAvailMem()
+;   Library name: exec.library
+;   Short description: Query memory matching the supplied requirements
+;   C-declaration: ULONG AvailMem(ULONG requirements);
+;   Assembler register usage: size = AvailMem(requirements)
+;                             D0             D1
+;   Input clarifications: requirements - memory attributes and query flags
+;   Struct details of interest: NA
+;   Results: size - matching memory size in bytes
+	jsr	_LVOAvailMem(a6)	; Get available chip memory
+	add.l	#38*1024,d0		; Add 38 KiB to the chip memory estimate
+	move.l	d0,d2			; Keep the chip estimate in D2
+	move.l	#Public|Fast,d1		; Request available public fast memory
+; _LVOAvailMem()
+;   Library name: exec.library
+;   Short description: Query memory matching the supplied requirements
+;   C-declaration: ULONG AvailMem(ULONG requirements);
+;   Assembler register usage: size = AvailMem(requirements)
+;                             D0             D1
+;   Input clarifications: D1 requests available public fast memory
+;   Struct details of interest: NA
+;   Results: Size of matching memory in bytes in D0
+	jsr	_LVOAvailMem(a6)	; Get available fast memory
+	tst.l	d0			; Is any fast memory available?
+	beq.s	.QChp			; If not, add the next estimate to chip memory
+	add.l	#256*1024,d0		; Add 256 KiB to the fast memory estimate
+	bra.s	.Mm			; Store both estimates
+.QChp	add.l	#256*1024,d2		; Add 256 KiB to the chip memory estimate
+	bra.s	.Mm			; Store chip and zero fast memory
+; En 2.0, demande la taille totale
+; On 2.0, query total memory.
+.M20	move.l	#Public|Chip|Total,d1	; Request total public chip memory
+; _LVOAvailMem()
+;   Library name: exec.library
+;   Short description: Query memory matching the supplied requirements
+;   C-declaration: ULONG AvailMem(ULONG requirements);
+;   Assembler register usage: size = AvailMem(requirements)
+;                             D0             D1
+;   Input clarifications: D1 requests total public chip memory
+;   Struct details of interest: NA
+;   Results: Total matching memory in bytes in D0
+	jsr	_LVOAvailMem(a6)	; Get total chip memory
+	move.l	d0,d2			; Keep the chip total in D2
+	move.l	#Public|Fast|Total,d1	; Request total public fast memory
+; _LVOAvailMem()
+;   Library name: exec.library
+;   Short description: Query memory matching the supplied requirements
+;   C-declaration: ULONG AvailMem(ULONG requirements);
+;   Assembler register usage: size = AvailMem(requirements)
+;                             D0             D1
+;   Input clarifications: D1 requests total public fast memory
+;   Struct details of interest: NA
+;   Results: Total matching memory in bytes in D0
+	jsr	_LVOAvailMem(a6)	; Get total fast memory
+.Mm	move.l	d0,MemFastTotal(a5)	; Store the fast memory total or estimate
+	move.l	d2,MemChipTotal(a5)	; Store the chip memory total or estimate
+
+; Prend le path de depart
+; Capture the starting current directory.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	JJsr	L_AskDir		; Build the current directory path in Buffer + 384
+	JJsr	L_CopyPath		; Copy the path into PathAct
+; Fermeture automatique du WB
+; Automatically close the Workbench screen.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	tst.b	PI_AutoWB(a5)		; Is automatic Workbench closure enabled?
+	beq.s	.NoWB			; Skip when disabled
+	jsr	WOption			; If needed, bring AMOS to the front and clear WBench
+	JJsr	L_WB_Close		; Attempt to close the Workbench screen
+.NoWB
+
+; Branchement � la fin de l'initialisation
+; Continue with the end of initialization.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	jmp	Init_Fin		; Transfer control to the initialization finish routine
+
+; Relai de saut dans l'autre Hunk
+; Relay error exits from the initialization hunk to the resident hunk.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; JTheEnd_OOMem is used by configuration-text, PathAct and mouse allocations,
+; and by the file-selector bank load error path.
+; TheEnd_OOMem sets Panic_OOMem, then enters the common TheEnd cleanup.
+JTheEnd_OOMem
+	jmp	TheEnd_OOMem		; Report out of memory and perform cleanup
+; JTheEnd is used when the AMOS system cold start returns an error.
+; TheEnd performs cleanup using any existing Panic message; it sets none here.
+JTheEnd	jmp	TheEnd			; Enter common cleanup without setting a new message
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+; 	Fait les assigns automatiquement!
+;	Create the automatic assigns.
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+AutoAssigns
+; - - - - - - - - - - - - -
+	lea	AssInst(pc),a0		; ASSIGN present? / Address "c:assign"
+	move.l	Name1(a5),a1		; Destination for the command name
+.CoCop	move.b	(a0)+,(a1)+		; Copy the name, including the NUL terminator
+	bne.s	.CoCop			; Continue until the terminator is copied
+	JJsr	L_RExist		; Check whether the assign command exists
+	beq.s	.NoAss			; Return if it is unavailable
+; Fait les assigns...
+; Set up the assigns...
+	JJsr	L_AskDir		; Get the current directory
+	lea	AssCon(pc),a0		; Ouvre un NIL: / Address "NIL:"
+	move.l	a0,d1			; Pass the device name to Open
+	move.l	#1004,d2		; MODE_READWRITE: open for reading and writing
+; _LVOOpen()
+;   Library name: dos.library
+;   Short description: Open a file or device
+;   C-declaration: BPTR Open(CONST_STRPTR name, LONG accessMode);
+;   Assembler register usage: file = Open(name, accessMode)
+;                             D0          D1       D2
+;   Input clarifications: name - NUL-terminated name; accessMode - open mode
+;   Struct details of interest: NA
+;   Results: file - file handle; 0 on failure
+	DosCall	_LVOOpen		; Open NIL: for the assign commands
+	tst.l	d0			; Check the returned handle
+	beq.s	.NoAss			; Return if NIL: could not be opened
+	move.l	d0,ParamE(a5)		; Save the handle for the commands
+	moveq	#0,d2			; Count assign commands attempted
+	lea	Ass1(pc),a0		; Productivity1 / Ass1 is AMOSPro_Accessories:
+	bsr.s	DoAssign		; Attempt the assign if needed and possible
+	add.w	d0,d2			; Add one if a command was attempted
+	lea	Ass2(pc),a0		; Productivity1 / Ass2 is AMOSPro_Productivity1:
+	bsr.s	DoAssign
+	add.w	d0,d2
+	lea	Ass3(pc),a0		; Tutorial / Ass3 is AMOSPro_Productivity2:
+	bsr.s	DoAssign
+	add.w	d0,d2
+	lea	Ass4(pc),a0		; Examples / Ass4 is AMOSPro_Tutorial:
+	bsr.s	DoAssign
+	add.w	d0,d2
+	lea	Ass5(pc),a0		; Accessories / Ass5 is AMOSPro_Examples:
+	bsr.s	DoAssign
+	add.w	d0,d2
+	lea	Ass6(pc),a0		; Compiler / Ass6 is AMOSPro_Compiler:
+	bsr.s	DoAssign
+	add.w	d0,d2
+	lea	Ass7(pc),a0		; Extras / Ass7 is AMOSPro_Extras:
+	bsr.s	DoAssign
+	add.w	d0,d2
+	beq.s	.Skip			; sur les accessoires, / Skip if no command was attempted
+	lea	Ass0(pc),a0		; On assigne AMOSPro_System: / Select AMOSPro_System:
+	bsr.s	DoAssign		; Attempt the system assign if needed and possible
+.Skip	move.l	ParamE(a5),d1		; Pass the NIL: handle to Close
+; _LVOClose()
+;   Library name: dos.library
+;   Short description: Close a file or device
+;   C-declaration: BOOL Close(BPTR file);
+;   Assembler register usage: success = Close(file)
+;                               D0            D1
+;   Input clarifications: file - handle returned by Open
+;   Struct details of interest: NA
+;   Results: success - nonzero on success; 0 on failure
+	DosCall	_LVOClose		; Close NIL:
+.NoAss	rts				; Return to startup
+* Routine, fait les assigns, si possible!
+; Attempt an assign when possible.
+DoAssign
+	movem.l	d1-d7/a0-a6,-(sp)	; Preserve the caller's registers
+	move.l	a0,-(sp)		; Save the assign name address
+	move.l	Name1(a5),a1		; Regarde si existe deja! / Prepare to check the assign
+.CoCop1	move.b	(a0)+,(a1)+		; Copy the assign name, including its terminator
+	bne.s	.CoCop1			; Continue until the terminator is copied
+	move.l	a0,-(sp)		; Save the following target-directory name address
+	JJsr	L_RExist		; Check whether the assign already exists
+	bne	.NoAss			; Skip if the assign already exists
+
+; Original disabled code: try the current directory before the system path.
+;	move.l	Buffer(a5),a0		* Fabrique le path normal / Address the work buffer
+;	lea	384(a0),a0		; Address the current-directory path
+;	move.l	Name1(a5),a1		; Destination for the candidate path
+;.CoCop2	move.b	(a0)+,(a1)+		; Copy the directory, including its terminator
+;	bne.s	.CoCop2			; Continue until the terminator is copied
+;	subq.l	#1,a1			; Back up over the terminator
+;	move.l	(sp),a0			; Address the saved target-directory name
+;.CoCop3	move.b	(a0)+,(a1)+		; Append the name, including its terminator
+;	bne.s	.CoCop3			; Continue until the terminator is copied
+;	JJsr	L_RExist		; Check whether the candidate exists
+;	bne.s	.DoAss			; Attempt the assign if it exists
+
+	lea	Sys_Pathname(a5),a0	; Essaie avec le directory APSystem! / Use the system path
+	move.l	Name1(a5),a1		; Destination for the candidate path
+.CoCup2	move.b	(a0)+,(a1)+		; Copy the system path, including its terminator
+	bne.s	.CoCup2			; Continue until the terminator is copied
+	move.b	#"/",-1(a1)		; En arriere un directory! / Append an Amiga parent-directory slash
+	move.l	(sp),a0			; Address the saved target-directory name
+.CoCup3	move.b	(a0)+,(a1)+		; Append the target name, including its terminator
+	bne.s	.CoCup3			; Continue until the terminator is copied
+	JJsr	L_RExist		; Check whether the candidate path exists
+	beq.s	.NoAss			; Skip if the target is unavailable
+
+.DoAss	lea	AssCall(pc),a0		; Appelle la commande / Address "c:assign "
+	move.l	Buffer(a5),a1		; Destination for the command line
+.CoCop4	move.b	(a0)+,(a1)+		; Copy the command prefix, including its terminator
+	bne.s	.CoCop4			; Continue until the terminator is copied
+	move.l	4(sp),a0		; Address the saved assign name
+	subq.l	#1,a1			; Back up over the terminator
+.CoCop5	move.b	(a0)+,(a1)+		; Append the assign name, including its terminator
+	bne.s	.CoCop5			; Continue until the terminator is copied
+	move.b	#32,-1(a1)		; Replace the terminator with a space
+	move.b	#'"',(a1)+		; Start a quoted target path
+	move.l	Name1(a5),a0		; Address the candidate path
+.CoCop6	move.b	(a0)+,(a1)+		; Append the target path, including its terminator
+	bne.s	.CoCop6			; Continue until the terminator is copied
+	move.b	#'"',-1(a1)		; Replace the terminator with the closing quote
+	clr.b	(a1)			; Terminate the command line
+	move.l	Buffer(a5),d1		; Pass the command line
+	move.l	ParamE(a5),d2		; Use NIL: as command input
+	move.l	ParamE(a5),d3		; Use NIL: as command output
+	move.l	DosBase(a5),a6		; Load the DOS library base
+; _LVOExecute()
+;   Library name: dos.library
+;   Short description: Execute a DOS command
+;   C-declaration: BOOL Execute(CONST_STRPTR string, BPTR input, BPTR output);
+;   Assembler register usage: success = Execute(string, input, output)
+;                               D0                D1     D2      D3
+;   Input clarifications: string - command line; input and output - file handles
+;   Struct details of interest: NA
+;   Results: success - nonzero on success; 0 on failure; not checked here
+	jsr	-222(a6)		; Execute the assign command
+	moveq	#1,d0			; Return one: a command was attempted
+	bra.s	.Quit
+.NoAss	moveq	#0,d0			; Return zero: no command was attempted
+.Quit	addq.l	#8,sp			; Remove the saved assign and target addresses
+	movem.l	(sp)+,d1-d7/a0-a6	; Restore the caller's registers
+	rts
+
+; Charge / Efface la souris , fill patterns
+; Load / remove the mouse and fill patterns.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+LdMouse
+	moveq	#2,d0			; Mouse.Abk / Select the configured mouse bank name
+	jsr	Sys_GetMessage		; Get the configured name
+	tst.b	(a0)			; Utiliser le defaut / Is the name empty?
+	beq.s	.Skip			; Keep the default mouse bank if empty
+; Charge la banque
+; Load the bank.
+	jsr	Sys_AddPath		; Put the name in Name1, adding the system path if needed
+	move.l	#1005,d2		; MODE_OLDFILE: open an existing file
+	jsr	D_Open			; Open the bank and save its handle
+	beq	TheEnd_Cantread		; Abort if the file could not be opened
+	moveq	#0,d2			; Demande la taille du fichier / Use zero seek offset
+	moveq	#1,d3			; OFFSET_END: seek to the end of the file
+	jsr	D_Seek			; Seek returns the previous position
+	moveq	#0,d3			; OFFSET_CURRENT: seek relative to the current position
+	jsr	D_Seek			; Get the position; a zero offset does not rewind the file
+	move.l	d0,d3			; Use the returned position as the requested byte count
+; Reserve un buffer de la taille des sprites
+; Allocate a buffer sized for the sprites.
+	move.l	#Chip|Public|Clear,d1	; Request cleared public chip memory
+	lea	PI_AdMouse(a5),a0	; Address the field that will hold the buffer
+	jsr	A5_Reserve		; Allocate the buffer and save its address
+	beq	JTheEnd_OOMem		; Abort if allocation fails
+	move.l	a0,T_MouBank(a5)	; Save the bank address
+; Lis le fichier dans le buffer
+; Read the file into the buffer.
+	move.l	a0,d2			; Pass the buffer address to D_Read
+	move.l	a0,a2			; Save the buffer address for validation
+	jsr	D_Read			; Read the requested number of bytes
+	bne	TheEnd_Cantread		; Abort if the full read failed
+	cmp.l	#"AmSp",(a2)		; Check the bank identifier without advancing A2
+	bne	TheEnd_Cantread		; Abort if the identifier is incorrect
+	cmp.w	#4,(a2)+		; Compare the first word of the identifier, then advance A2
+	bcs	TheEnd_Cantread		; Abort if that word is unsigned less than four
+; Ferme le fichier!
+; Close the file.
+	jsr	D_Close			; Close the mouse bank file
+.Skip	rts				; Return to startup
+
+; Charge/Efface la banque de resource file-selector
+; Load/remove the file-selector resource bank.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+LdFSel	moveq	#8,d0			; Select the configured default resource-bank name
+	jsr	Sys_GetMessage		; Get the configured name
+	jsr	Sys_AddPath		; Put the name in Name1, adding the system path if needed
+	lea	Sys_Banks(a5),a0	; Address the system bank list
+	move.l	a0,Cur_Banks(a5)	; Select it as the current bank list
+	move.l	#1005,d2		; MODE_OLDFILE: open an existing file
+	jsr	D_Open			; Open the resource file and save its handle
+	beq	TheEnd_Cantread		; Abort if the file could not be opened
+	moveq	#16,d0			; Select bank number 16
+	JJsr	L_Bnk.Load		; Load the bank from the open file
+	bne	JTheEnd_OOMem		; Report any bank-load error as out of memory
+	jsr	D_Close			; Close the resource file
+; Met l'adresse de la banque de resource
+; Store the resource bank address.
+	moveq	#16,d0			; Select bank number 16
+	JJsr	L_Bnk.GetAdr		; Find its data address in the current bank list
+	cmp.l	#"Reso",-8(a0)		; Check the bank name; no missing-bank check precedes this
+	bne	TheEnd_Cantread		; Abort if the name does not match
+	move.l	a0,Sys_Resource(a5)	; Save the resource bank data address
+	rts				; Return to startup
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;				CHARGEMENT DES LIBRARIES + EXTENSIONS
+;				LOADING LIBRARIES AND EXTENSIONS
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+Libraries_Load
+; - - - - - - - - - - - - - - - -
+
+; Librairie principale AMOS
+; Main AMOS library.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~
+	moveq	#14,d0			; Select the configured main library name
+	jsr	Sys_GetMessage		; Get the name and any following command line
+	jsr	Sys_AddPathCom		; Put the library path in Name1 and return the command line in A0
+	moveq	#0,d0			; Select library slot 0
+	bsr	Library_Load		; Load the main library using Name1 and A0
+	bne.s	.Err			; Return the error if loading failed
+; Extensions
+; ~~~~~~~~~~
+	moveq	#1,d2			; Start with extension slot 1
+.Loop	move.l	d2,d0			; Copy the slot number
+	add.w	#16-1,d0		; Map slots 1-26 to configuration entries 16-41
+	jsr	Sys_GetMessage		; Get the configured extension entry
+	tst.b	(a0)			; Is the entry empty?
+	beq.s	.Next			; Skip unused extension slots
+	jsr	Sys_AddPathCom		; Put the path in Name1 and return the command line in A0
+	move.w	d2,d0			; Pass the extension slot number
+	bsr	Library_Load		; Load the configured extension
+	bne.s	.Err			; Return immediately if loading failed
+.Next	addq.w	#1,d2			; Advance to the next slot
+	cmp.w	#27,d2			; Have all 26 extension slots been checked?
+	bne.s	.Loop			; Continue until slot 26 has been checked
+	moveq	#0,d0			; Return success
+.Err	rts				; Return success or the library-load error
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;				RELOCATION DES LIBRAIRIES
+;				LIBRARY RELOCATION
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+Libraries_Reloc
+; - - - - - - - - - - - - - - - -
+	moveq	#0,d2			; Start with main library slot 0
+.Loop1	move.l	d2,d0			; Pass the current slot number
+	bsr	Library_Reloc		; Relocate the library, if present
+	bne.s	.Err			; Return immediately if relocation failed
+	addq.w	#1,d2			; Advance to the next slot
+	cmp.w	#27,d2			; Have slots 0 through 26 been checked?
+	bne.s	.Loop1			; Continue through the extension slots
+	jsr	Libraries_FreeSizes	; Free the temporary library size tables
+	moveq	#0,d2			; Start again with main library slot 0
+.Loop2	move.l	d2,d0			; Pass the current slot number
+	bsr	Library_GetParams	; Relocate parameter-handling routines, if applicable
+	bne.s	.Err			; Return immediately if this step failed
+	addq.w	#1,d2			; Advance to the next slot
+	cmp.w	#27,d2			; Have slots 0 through 26 been checked?
+	bne.s	.Loop2			; Continue through the extension slots
+	moveq	#0,d0			; Return success
+.Err	rts				; Return success or the relocation error
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;				INITIALISATION DES LIBRAIRIES
+;				LIBRARY INITIALIZATION
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+Libraries_Init
+; - - - - - - - - - - - - - - - -
+	moveq	#0,d2			; Start with main library slot 0
+.Loop	move.l	d2,d0			; Pass the current slot number
+	bsr	Library_Init		; Initialize the library, if present
+	bne.s	.Err			; Return immediately if initialization failed
+	addq.w	#1,d2			; Advance to the next slot
+	cmp.w	#27,d2			; Have slots 0 through 26 been checked?
+	bne.s	.Loop			; Continue through the extension slots
+	moveq	#0,d0			; Return success
+.Err	rts				; Return success or the initialization error
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;				CHARGEMENT D'UNE LIBRAIRIE
+;				LOADING A LIBRARY
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	Name1=	Nom
+;	A0=	Command line
+;	D0=	Numero
+;	Name1=	Library filename
+;	A0=	Library initialization text
+;	D0=	Library slot number
+; - - - - - - - - - - - - - - - -
+Library_Load
+; - - - - - - - - - - - - - - - -
+	movem.l	d2-d7/a2-a6,-(sp)	; Preserve the caller's registers
+
+	move.l	d0,d6			; Save the library slot number
+	move.l	a0,a4			; Save the initialization-text address
+	lea	AdTokens(a5),a6		; Address the library slot table
+	lsl.w	#2,d0			; Convert the slot number to a longword offset
+	add.w	d0,a6			; Address the selected slot
+; Ouvre le fichier
+; Open the file.
+; ~~~~~~~~~~~~~~~~
+	move.l	#1005,d2		; MODE_OLDFILE: open an existing file
+	jsr	D_Open			; Open the filename in Name1
+	beq	Ll_Disc			; Return a disk error if opening failed
+; Lis l'entete dans le buffer
+; Read the header into the buffer.
+	move.l	Buffer(a5),d2		; Pass the work-buffer address
+	move.l	#$20+18,d3		; Request the header bytes
+	jsr	D_Read			; Read the header
+	bne	Ll_Disc			; Return a disk error if the read was incomplete
+	move.l	d2,a3			; Address the header
+	lea	$20(a3),a3		; Advance to the library size fields
+	move.l	(a3),d5			; Get the routine-size table length
+	lsr.l	#1,d5			; D5= nombre de fonctions / Convert bytes to word entries
+; Reserve la zone memoire...
+; Allocate the library memory.
+	move.l	d5,d4			; Start with the number of routines
+	lsl.l	#2,d4			; Taille des jumps / Reserve one address per routine
+	addq.l	#4,d4			; + Dernier jump (taille derniere routine) / Reserve an extra address
+	moveq	#LB_Size,d3		; Data zone negative / Start with the library metadata size
+	add.l	4(a3),d3		; + Tokens / Add the token-table size
+	add.l	8(a3),d3		; + Librairie / Add the library-code size
+	add.l	12(a3),d3		; + Titre / Add the title size
+	move.l	d3,d0			; Start with the metadata and contents size
+	add.l	d4,d0			; Add the address-table size
+	move.l	d0,d1			; Save the complete allocation size
+	SyCall	MemFastClear		; Allocate cleared public memory
+	beq	Ll_OMem			; Return an out-of-memory error on failure
+	lea	LB_Size(a0,d4.l),a2	; Saute les jumps et la datazone / Address the library data
+	move.l	a2,(a6)			; Extension chargee!!! / Store the address in the selected slot
+	move.l	d1,LB_MemSize(a2)	; Taille de la zone memoire / Save the allocation size
+	move.l	a0,LB_MemAd(a2)		; Adresse de base / Save the allocation base
+	move.l	(a3),d3			; Buffer temporaire pour les tailles / Get the size-table length
+	move.l	d3,d0			; Request space for the table
+	addq.l	#4,d0			; Include a longword for its length
+	SyCall	MemFastClear		; Allocate the temporary size table
+	beq	Ll_OMem			; Return an out-of-memory error on failure
+	move.l	d3,(a0)+		; Store the table length before its entries
+	move.l	a0,LB_LibSizes(a2)	; Save the address of the table entries
+; Une nouvelle / ancienne librarie?
+; Is this a new or old library?
+	clr.w	LB_Flags(a2)		; Flags / Clear the library flags
+	bset	#LBF_20,LB_Flags(a2)	; Initially assume a version 2.0 library
+	moveq	#4,d3			; Request four marker bytes
+	move.l	Buffer(a5),d2		; Read the marker into the work buffer
+	jsr	D_Read			; Read the marker
+	bne	Ll_Disc			; Return a disk error if the read was incomplete
+	move.l	d2,a0			; Address the marker
+	cmp.l	#"AP20",(a0)		; Is this a version 2.0 library?
+	beq.s	.Suit			; If so, continue after the marker
+	bclr	#LBF_20,LB_Flags(a2)	; Otherwise, mark it as an older library
+	moveq	#-4,d2			; Seek back four bytes
+	moveq	#0,d3			; OFFSET_CURRENT: seek relative to the current position
+	jsr	D_Seek			; Rewind over the bytes that were not a marker
+; Charge les tailles des routines
+; Read the routine sizes.
+.Suit	move.l	LB_LibSizes(a2),a0	; Address the temporary size table
+	move.l	-4(a0),d3		; Get the stored table length
+	move.l	a0,d2			; Pass the table as the read destination
+	jsr	D_Read			; des routines / Read the routine sizes
+	bne	Ll_Disc			; Return a disk error if the read was incomplete
+; Fabrique la table d'adresse des routines internes
+; Build the internal routine address table.
+	move.w	d5,d0			; Get the number of routines
+	subq.w	#1,d0			; Prepare the DBRA loop count
+	move.l	a2,d1			; Base des tokens / Start at the token-table base
+	add.l	4(a3),d1		; + Taille des tokens = Librairie / Advance to the library code
+	lea	Ll_Rts(pc),a0		; RTS pour les fonctions vides / Address the empty-routine placeholder
+	move.l	a0,d3			; Keep the placeholder address in D3
+	move.l	LB_LibSizes(a2),a0	; Liste des fonctions / Address the routine-size table
+	lea	-LB_Size(a2),a1		; Debut des adresses / Address the start of the address table
+	moveq	#0,d2			; Clear the routine-size register
+.Loop1	move.l	d1,-(a1)		; Store the current routine address
+	move.w	(a0)+,d2		; Get its size in words
+	bne.s	.Skip1			; Keep the address if the routine is nonempty
+	move.l	d3,(a1)			; Si routine vide>>> RTS / Use the placeholder if empty
+.Skip1	add.l	d2,d1			; Advance by the routine size
+	add.l	d2,d1			; Convert its word size to bytes
+	dbra	d0,.Loop1		; Continue for each routine
+; Charge tout le reste
+; Read the remaining library contents.
+	move.l	4(a3),d3		; Tokens / Start with the token-table size
+	add.l	8(a3),d3		; + Librairie / Add the library-code size
+	add.l	12(a3),d3		; + Titre / Add the title size
+	move.l	a2,d2			; Pass the library data as the read destination
+	jsr	D_Read			; Read tokens, code and title
+	bne	Ll_Disc			; Return a disk error if the read was incomplete
+; Ferme le fichier!
+; Close the file.
+	jsr	D_Close			; Close the library file
+; Rempli la datazone
+; Fill in the library metadata.
+	move.w	d5,LB_NRout(a2)		; Nombre de routines / Store the routine count
+	move.l	4(a3),d0		; Start with the token-table size
+	add.l	8(a3),d0		; Add the library-code size
+	add.l	a2,d0			; Form the title address
+	move.l	d0,LB_Title(a2)		; Adresse du titre / Save the title address
+	move.l	a4,LB_Command(a2)	; Command line / Save the initialization-text address
+; Pas d'erreur
+; No error.
+	moveq	#0,d0			; Return success
+	bra	Ll_Out			; Restore the saved registers and return
+
+Ll_Rts	illegal				; RTS pour les fonctions vides... / Trap if an empty routine is called
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;				INTEGRATION DES LIBRAIRIES INTERNES AMOS
+;				INTEGRATION OF INTERNAL AMOS ROUTINES
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;
+; - - - - - - - - - - - - - - - -
+Library_Patch
+; - - - - - - - - - - - - - - - -
+	movem.l	a2-a6/d2-d7,-(sp)		; Preserve the caller's registers
+	move.l	AdTokens(a5),a2			; Address the main library in slot 0
+	move.l	LB_LibSizes(a2),a3		; Address its routine-size table
+	lea	AMOSJmps,a1			; Address the internal routine index/address pairs
+	move.w	(a1)+,d0			; Get the first routine index
+.Loop	lsl.w	#1,d0				; Plus de taille => plus de relocation / Form the size-table offset
+	clr.w	0(a3,d0.w)			; Clear the size so relocation skips this routine
+	lsl.w	#1,d0				; Pointe dans la librarie / Form the address-table offset
+	neg.w	d0				; Address entries before the library data
+	lea	-LB_Size-4(a2,d0.w),a0		; Address the selected routine entry
+	move.l	(a1)+,(a0)			; Replace it with the internal routine address
+	move.w	(a1)+,d0			; Get the next routine index
+	bne.s	.Loop				; Continue until the zero terminator
+	moveq	#0,d0				; Return success
+	bra	Ll_Out				; Restore the saved registers and return
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;				RELOCATION D'UNE LIBRAIRIE
+;				RELOCATION OF A LIBRARY
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	D0=	Numero
+;	D0=	Library slot number
+; - - - - - - - - - - - - - - - -
+Library_Reloc
+; - - - - - - - - - - - - - - - -
+	movem.l	d2-d7/a2-a6,-(sp)	; Preserve the caller's registers
+	move.l	d0,d6			; Save the library slot number
+	lea	AdTokens(a5),a3		; Address the library slot table
+	lsl.w	#2,d0			; Convert the slot number to a longword offset
+	move.l	0(a3,d0.w),d0		; Get the selected library address
+	beq	Ll_Out			; Return if the slot is empty
+	move.l	d0,a3			; Keep the library address in A3
+
+;	Une librarie 2.0?
+;	Is this a version 2.0 library?
+; ~~~~~~~~~~~~~~~~~~~~~~~
+	btst	#LBF_20,LB_Flags(a3)	; Test the format flag set during loading
+	bne.s	.20			; Use the version 2.0 relocation path if set
+
+; 	Ancienne extension: reloge la table de tokenisation
+; 	Old extension: relocate the token table.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	move.l	a3,a0			; Start at the library's token-table base
+	move.l	a0,d1			; Save that base for relative offsets
+	lea	6(a0),a0		; Address the first old-format entry
+.Loop2	move.w	(a0),d0			; Get the first routine index
+	beq.s	.Loop4			; Zero: skip both routine fields
+	bmi.s	.Loop3			; Negative: leave this field unchanged
+	lsl.w	#2,d0			; Convert the index to a longword offset
+	neg.w	d0			; Address entries before the library data
+	move.l	-LB_Size-4(a3,d0.w),d2	; Get the routine address
+	sub.l	d1,d2			; Make it relative to the token-table base
+	move.w	d2,(a0)			; Store the relative offset in the first field
+.Loop3	move.w	2(a0),d0		; Get the second routine index
+	beq.s	.Loop4			; Zero: leave the field unchanged
+	bmi.s	.Loop4			; Negative: leave the field unchanged
+	lsl.w	#2,d0			; Convert the index to a longword offset
+	neg.w	d0			; Address entries before the library data
+	move.l	-LB_Size-4(a3,d0.w),d2	; Get the routine address
+	sub.l	d1,d2			; Make it relative to the token-table base
+	move.w	d2,2(a0)		; Store the relative offset in the second field
+.Loop4	addq.l	#4,a0			; Advance past both routine fields
+.Loop5	tst.b	(a0)+			; Examine a byte of the first encoded field
+	bpl.s	.Loop5			; Continue until its high-bit-set terminator
+.Loop6	tst.b	(a0)+			; Examine a byte of the second encoded field
+	bpl.s	.Loop6			; Continue until its high-bit-set terminator
+	move.w	a0,d0			; Get the low bits of the next address
+	and.w	#$0001,d0		; Check whether the address is odd
+	add.w	d0,a0			; Align the address to a word boundary
+	tst.w	(a0)			; Is there another entry?
+	bne.s	.Loop2			; Process the next entry if nonzero
+	bra	.Fin20			; Continue with the common relocation path
+
+; 	Nouvelle librarie: exploration de la table de tokens
+; 	New library: examine the token table.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+.20	move.l	a3,a0			; Start at the library's token table
+.RLoop	move.w	2(a0),d1		; Get the second entry word
+	move.w	(a0),d0			; Get the first entry word
+	beq	.RExit			; Zero marks the end of the token table
+	bmi.s	.RFonc			; Negative: handle the function case
+	cmp.w	#1,d0			; Is the first word one?
+	beq.s	.RFonc			; If so, handle the function case
+; Une Instruction / Instruction ET fonction
+; An instruction / an instruction and function.
+.RInst	addq.w	#1,d0			; Instruction pointe direct / Adjust the routine index
+;	bmi.s	.INop			Instruction NOP
+	lsl.w	#2,d0			; Convert the index to a longword offset
+	neg.w	d0			; Form the negative address-table offset
+	move.w	d0,(a0)			; Store the offset in the token entry
+	tst.w	d1			; Faire un flag? / Should the entry have flags?
+	bmi	.RNext			; Skip flag construction if the second word is negative
+	moveq	#0,d0			; Start with no flags
+	bset	#6,d0			; Une instruction / Mark an instruction
+	cmp.w	#1,d1			; Is there also a function?
+	ble.s	.RSuit			; Continue with instruction flags if not
+	bset	#7,d0			; Une instruction + fonction / Also mark a function
+	bra.s	.RSuit			; Continue with parameter flags
+;.INop	move.w	#1,(a0)			Positif>>> Instruction NOP
+;	moveq	#0,d0
+;	bra.s	.RNext
+; Une fonction / Fonction mathematique
+; A function / mathematical function.
+.RFonc	cmp.w	#1,d1			; 1, ou 0>>> VIDE!!! / Check the second word
+	ble.s	.RSuit			; Continue without forming an offset if it is at most one
+	lsl.w	#2,d1			; Fonction, pointe AVANT / Convert the index to an offset
+	neg.w	d1			; Form the negative address-table offset
+	move.w	d1,(a0)			; Store the offset in the token entry
+	and.w	#$FF00,d0		; Fonction normale? / Keep the high-byte flags
+	beq	.RFn			; If zero, mark a function
+	and.w	#%0111111100000000,d0	; Faire un flag? / Keep the remaining flag bits
+	beq	.RNext			; Skip flag construction if none remain
+.RFn	bset	#7,d0			; Une fonction! / Mark a function
+; Fabrication du flag parametres...
+; Build the parameter flags.
+.RSuit	lea	4(a0),a1		; Address the encoded token name
+	moveq	#0,d1			; Clear the character register
+.RNom	tst.b	(a1)+			; Saute le nom / Scan past the name
+	bpl.s	.RNom			; Continue until its high-bit-set terminator
+	moveq	#0,d2			; Type de fonction / Clear D2
+	move.b	(a1)+,d1		; Definition fonction / instruciton / Read the definition byte
+	bmi.s	.RDoke			; Finish if its high bit is set
+	cmp.b	#"C",d1			; Une constante / Is this a constant?
+	beq.s	.RCst			; Skip the constant definition
+	cmp.b	#"V",d1			; Une variable reservee? / Is this a reserved variable?
+	bne.s	.RSkip1			; If not, examine the parameters
+	move.b	(a1)+,d1		; Read the next definition byte
+	bmi.s	.RDoke			; Finish if its high bit is set
+	or.w	#L_VRes,d0		; Flag variable reservee / Mark a reserved variable
+.RSkip1	move.b	(a1)+,d1		; Prend le parametre / Read a parameter type
+	bmi.s	.RDoke			; Fini? / Finish if its high bit is set
+	addq.w	#1,d0			; Un parametre de plus / Count the parameter
+	sub.w	#"0",d1			; Pointeur / Convert the type character to an index
+	lsl.w	#1,d1			; Convert the index to a branch-table offset
+	jmp	.Jmp(pc,d1.w)		; Dispatch by parameter type
+.Jmp	bra.s	.RSkip2			; 0 Entier / Integer
+	bra.s	.Float			; 1 Float: veut un parametre float / Floating-point parameter
+	bra.s	.RSkip2			; 2 String / String
+	bra.s	.RSkip2			; 3 Indifferent, accepte par le test / Any accepted type
+	bra.s	.Math			; 4 Math, appelle la fonction parametre / Mathematical parameter
+.Angle	or.w	#L_FAngle,d0		; 5 Angle, veut un float en radian / Mark an angle in radians
+	bra.s	.RSkip2			; Continue scanning the definition
+.Math	or.w	#L_FMath,d0		; Mark a mathematical parameter
+	bra.s	.RSkip2			; Continue scanning the definition
+.Float	or.w	#L_FFloat,d0		; Mark a floating-point parameter
+.RSkip2	move.b	(a1)+,d1		; Read the next definition byte
+	bpl.s	.RSkip1			; Continue if its high bit is clear
+.RDoke	move.w	d0,2(a0)		; Doke le flag parametres / Store the parameter flags
+	move.l	a1,d0			; On est deja a la fin / Get the address after the definition
+	addq.l	#1,d0			; Round up for word alignment
+	and.w	#$FFFE,d0		; Clear the low address bit
+	move.l	d0,a0			; Address the next aligned token
+	bra	.RLoop			; On peut donc reboucler / Process the next token
+.RCst	tst.b	(a1)+			; Une constante / Scan the constant definition
+	bpl.s	.RCst			; Continue until its high-bit-set terminator
+	bra.s	.RDoke			; Store the flags
+.RNext	clr.w	2(a0)			; Pas de flag / Clear the token flags
+	bsr	Ll_TkNext		; Saute le token / Advance past the token
+	bra	.RLoop			; Process the next token
+.RExit
+	addq.l	#2,a0			; Advance past the token-table terminator
+; 	Swapper les routines floats?
+; 	Are there floating-point routines to swap?
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	cmp.l	#"FSwp",(a0)		; Is the optional float-swap record present?
+	bne.s	.NoFSwp			; If not, leave the pointer unchanged
+	move.w	4(a0),LB_DFloatSwap(a3)	; Store the start of the routine range
+	move.w	6(a0),LB_FFloatSwap(a3)	; Store the end of the routine range
+	addq.l	#8,a0			; Skip the marker and two range words
+.NoFSwp
+;	Des donnees pour le compilateur?
+;	Is there data for the compiler?
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	cmp.l	#"ComP",(a0)		; Le code? / Is the compiler-data marker present?
+	bne.s	.NoComp			; If not, leave the pointer unchanged
+	move.w	4(a0),d0		; Read the compiler-data length in bytes
+	lea	4+2(a0,d0.w),a0		; On les saute / Skip the marker, length and data
+.NoComp
+; 	Une table de verification rapide?
+; 	Is there a fast verification table?
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	cmp.l	#"KwiK",(a0)		; Le code? / Is the verification-table marker present?
+	bne.s	.NoKwik			; If not, leave the pointer unchanged
+	lea	4(a0),a0		; Point past the marker to the table length
+	move.l	a0,LB_Verif(a3)		; Poke l'adresse... / Store the table address
+.NoKwik
+
+.Fin20					; Continue with the common relocation path
+
+; 	Relocation des routines...
+; 	Relocate the routines.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	move.w	LB_NRout(a3),d3		; Nombre de routines / Get the routine count
+	move.w	d3,d5			; Pour comparer... / Keep the count for bounds checks
+	subq.w	#1,d3			; Prepare the DBRA loop count
+	lea	-LB_Size(a3),a2		; Address the routine-address table
+	move.l	LB_LibSizes(a3),a4	; Tailles des routines / Address the routine-size table
+
+GRou0	move.l	-(a2),a0		; Debut routine / Get the routine address
+	moveq	#0,d4			; Clear the size register
+	move.w	(a4)+,d4		; Get the routine size in words
+	beq.s	GRouN			; Skip empty or patched routines
+	lsl.l	#1,d4			; Convert the size to bytes
+	add.l	a0,d4			; Fin routine / Form the end address
+GRou1	move.b	(a0),d0			; Read the first byte at this position
+	cmp.b	#C_Code1,d0		; Is it the start of a relocation marker?
+	beq	GRou10			; Check and dispatch the marker
+GRou2	addq.l	#2,a0			; Advance by one word
+	cmp.l	d4,a0			; Have we reached the end of the routine?
+	bcs.s	GRou1			; Continue scanning if not
+GRouN	dbra	d3,GRou0		; Process the next routine
+	bra	GRouX			; Finish relocation
+; Instruction speciale
+; Special instruction.
+GRou10	move.w	(a0),d0			; Read the marker word
+	move.b	d0,d2			; Keep its type byte
+	and.b	#$0F,d0			; Extract the marker's low nibble
+	cmp.b	#C_Code2,d0		; Is the marker valid?
+	bne	GRou2			; If not, continue scanning
+	and.w	#$00F0,d2		; Extract the relocation type
+	lsr.w	#1,d2			; Form the eight-byte jump-table offset
+	lea	GRout(pc),a1		; Address the relocation jump table
+	jmp	0(a1,d2.w)		; Dispatch the relocation
+; Table des sauts
+; Jump table: the following instructions also supply opcode templates.
+GRout	bra	GRouJ			; 0 - RJmp / Rjmptable
+	dc.w	$4ef9			; JMP
+	jmp	(a0)
+	bra	GRouJ			; 1 - RJsr / Rjsrtable
+	dc.w	$4eb9			; JSR
+	jsr	(a0)
+	bra	GRouB			; 2 - RBra
+	bra	GRout
+	bra	GRouB			; 3 - RBsr
+	bsr	GRout
+	bra	GRouB			; 4 - RBeq
+	beq	GRout
+	bra	GRouB			; 5 - RBne
+	bne	GRout
+	bra	GRouB			; 6 - RBcs
+	bcs	GRout
+	bra	GRouB			; 7 - RBcc
+	bcc	GRout
+	bra	GRouB			; 8 - RBlt
+	blt	GRout
+	bra	GRouB			; 9 - RBge
+	bge	GRout
+	bra	GRouB			; 10- RBls
+	bls	GRout
+	bra	GRouB			; 11- RBhi
+	bhi	GRout
+	bra	GRouB			; 12- RBle
+	ble	GRout
+	bra	GRouB			; 13- RBpl
+	bpl	GRout
+	bra	GRouB			; 14- RBmi
+	bmi	GRout
+	bra	GRouD			; 15- RData / Ret_Inst
+; Instruction templates used by the relocation handlers.
+GRouMve	move.l	0(a4),a0
+GRlea	lea	$0.l,a0
+CJsr	jsr	0(a4)
+CRts	rts
+CNop	nop
+; RJMP / RJSR
+GRouJ	cmp.b	#C_CodeJ,2(a0)		; Is this a direct jump or call?
+	beq.s	.Rjsr			; Resolve its target
+	cmp.b	#C_CodeT,2(a0)		; Is this a table-based reference?
+	bne	GRou2			; Otherwise continue scanning
+; Rjsrt / Rjmpt
+	move.b	3(a0),d0		; Get the register selector
+	cmp.b	#8,d0			; Is this an Rlea reference?
+	bcc.s	.Rlea			; Handle Rlea selectors separately
+	and.w	#$0007,d0		; Keep the address-register number
+	move.w	d0,d1			; Copy it for the MOVE opcode
+	lsl.w	#8,d1			; Position the register bits
+	lsl.w	#1,d1
+	or.w	GRouMve(pc),d1		; Move.l X(a4),ax / Build the MOVE opcode
+	move.w	d1,(a0)+		; Replace the marker with the opcode
+	move.w	2(a0),d1		; Get the routine index
+	lsl.w	#2,d1			; Convert it to an address-table offset
+	add.w	#LB_Size+4,d1		; Include the library metadata and first entry
+	neg.w	d1			; Form the negative displacement from A4
+	move.w	d1,(a0)+		; Store the displacement
+	or.w	6(a1,d2.w),d0		; Jsr/Jmp (ax) / Build the indirect call or jump
+	move.w	d0,(a0)+		; Store the instruction
+	bra	GRou1			; Continue scanning
+; Rlea
+.Rlea	subq.b	#8,d0			; Convert the selector to a register number
+	cmp.b	#8,d0			; Is the register number valid?
+	bcc	GRou2			; If not, continue scanning
+	lsl.w	#8,d0			; Position the register bits
+	lsl.w	#1,d0
+	or.w	GRlea(pc),d0		; Build the LEA opcode
+	move.w	d0,(a0)			; Replace the marker with the opcode
+	move.w	4(a0),d0		; Get the routine index
+	moveq	#0,d1			; Select the main library
+	addq.l	#6,a0			; Advance past the replacement instruction
+	bra.s	.Qq			; Resolve the routine address
+; Rjsr / Rjmp direct
+.Rjsr	moveq	#0,d1			; Transforme en JSR direct / Clear the extension number
+	move.b	3(a0),d1		; Get the extension number
+	cmp.b	#27,d1			; Numero de l'extension / Check the extension number
+	bcc	GRou2			; Continue scanning if it is out of range
+	move.w	4(a1,d2.w),(a0)		; Replace the marker with JMP or JSR
+	move.w	4(a0),d0		; Get the routine index
+	addq.l	#6,a0			; Advance past the replacement instruction
+	ext.w	d1			; Extend the extension number
+; Extension quelconque
+; Resolve a routine in the selected library or extension.
+.Qq	lsl.w	#2,d1			; Convert the extension number to a table offset
+	lea	AdTokens(a5),a1		; Address the loaded-library table
+	move.l	0(a1,d1.w),d1		; Get the selected library
+	beq	Ll_BadExt		; Report a missing library
+	move.l	d1,a1			; Adresse des tokens de l'extension / Address its tokens
+	btst	#LBF_20,LB_Flags(a3)	; Is the library being relocated in the new format?
+	bne.s	.New			; Check the new-format routine index
+	bsr	Ext_OldLabel		; Converti en ancien label / Convert the old-format label
+	bne.s	.AA			; Continue if conversion succeeded
+	bra	Ll_BadExt		; Otherwise report a bad extension
+.New	cmp.w	LB_NRout(a1),d0		; Superieur au maximum? / Check the target routine count
+	bcc	Ll_BadExt		; Report an out-of-range routine index
+.AA	lsl.w	#2,d0			; Convert the index to an address-table offset
+	neg.w	d0			; Form the negative offset
+	move.l	-LB_Size-4(a1,d0.w),-4(a0) ; Store the resolved address in the instruction
+	bra	GRou1			; Continue scanning
+; RBRA etc..
+; Relocate a relative branch to a routine in this library.
+GRouB	move.w	2(a0),d0		; Get the target routine index
+	cmp.w	d5,d0			; Is it within the routine count?
+	bcc	GRou2			; Continue scanning if it is out of range
+	lsl.w	#2,d0			; Convert the index to an address-table offset
+	move.w	4(a1,d2.w),(a0)+	; Replace the marker with the branch opcode
+	neg.w	d0			; Form the negative offset
+	move.l	-LB_Size-4(a3,d0.w),d0	; Get the target routine address
+	sub.l	a0,d0			; Calculate the displacement from the branch
+	cmp.l	#-32766,d0		; Check the lower displacement limit
+	ble	Gfaux			; Trap if at or below the limit
+	cmp.l	#32766,d0		; Check the upper displacement limit
+	bge	Gfaux			; Trap if at or above the limit
+	move.w	d0,(a0)+		; Store the branch displacement
+	bra	GRou1			; Continue scanning
+; Instruction RDATA / Ret_Inst
+; The interpreter handles RDATA here; Ret_Inst is not handled by this branch.
+GRouD	cmp.w	#C_CodeD,2(a0)		; Is this the RDATA marker?
+	bne	GRou2			; If not, continue scanning
+	move.w	CNop(pc),d0		; Get the NOP opcode
+	move.w	d0,(a0)+		; Replace the marker with two NOPs
+	move.w	d0,(a0)+
+	bra	GRouN			; Skip the data following the marker
+; Fini, pas d'erreur
+; Finished without error.
+GRouX	jsr	Sys_ClearCache		; Nettoie les caches / Clear caches after changing code
+	moveq	#0,d0			; Return success
+	bra	Ll_Out			; Restore registers and return
+Gfaux	illegal				; Trap if a branch displacement is out of range
+
+; Sortie des chargements/relocation
+; Return from loading or relocation.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Ll_BadExt
+	moveq	#2,d0			; Return error 2 for a bad extension
+	bra.s	Ll_Err			; Use the common return
+Ll_Disc	moveq	#1,d0			; Return error 1 for a file error
+	bra.s	Ll_Err			; Use the common return
+Ll_OMem	moveq	#2,d0			; Return error 2 for an allocation failure
+Ll_Err
+Ll_Out	movem.l	(sp)+,d2-d7/a2-a6	; Restore the saved registers without changing D0 or its flags
+	rts				; Return to the caller
+
+;	Retrouve le nouveau label a partir des anciens
+;	Find the new label for an old label.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Ext_OldLabel
+	movem.l	a0/d1,-(sp)		; Preserve the caller's registers
+	lea	Ext_Convert(pc),a0	; Address the old-to-new label table
+	bra.s	.In			; Read the first entry
+.Loop	cmp.w	d0,d1			; Does this old label match D0?
+	beq.s	.Ok			; If so, return the corresponding new label
+	addq.l	#4,a0			; Advance to the next pair of words
+.In	move.w	(a0),d1			; Read the old label
+	bne.s	.Loop			; Continue until the zero terminator
+.Out	movem.l	(sp)+,a0/d1		; Restore registers without changing the flags
+	rts				; Return with D0 unchanged if no entry was found
+.Ok	move.w	2(a0),d0		; Replace D0's low word with the new label; set flags from it
+	bra.s	.Out			; Restore registers and return
+;	Table de conversion des labels AMOSPro 1.0 >>> AMOSPro 2.0
+;	Label conversion table: AMOSPro 1.0 to AMOSPro 2.0.
+;	Each pair contains an old label number and its new routine label.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Ext_Convert
+	dc.w	1024,L_Error
+	dc.w	1025,L_ErrorExt
+	dc.w	207,L_Test_PaSaut
+	dc.w	956,L_WaitRout
+	dc.w	287,L_GetEc
+	dc.w	46,L_Demande
+; Memory routines.
+	dc.w	432,L_RamFast
+	dc.w	433,L_RamChip
+	dc.w	434,L_RamFast2
+	dc.w	435,L_RamChip2
+	dc.w	436,L_RamFree
+; Bank routines.
+	dc.w	1100,L_Bnk.GetAdr
+	dc.w	1101,L_Bnk.GetBobs
+	dc.w	1102,L_Bnk.GetIcons
+	dc.w	1103,L_Bnk.Reserve
+	dc.w	1104,L_Bnk.Eff
+	dc.w	1105,L_Bnk.EffA0
+	dc.w	1106,L_Bnk.EffTemp
+	dc.w	1107,L_Bnk.EffAll
+	dc.w	1234,L_Bnk.Change
+	dc.w	1121,L_Bnk.OrAdr
+; Disk and file-selector routines.
+	dc.w	1119,L_Dsk.PathIt
+	dc.w	1120,L_Dsk.FileSelector
+; Device routines.
+	dc.w	1122,L_Dev.Open
+	dc.w	1123,L_Dev.Close
+	dc.w	1124,L_Dev.GetIO
+	dc.w	1125,L_Dev.AbortIO
+	dc.w	1126,L_Dev.DoIO
+	dc.w	1127,L_Dev.SendIO
+	dc.w	1128,L_Dev.CheckIO
+	dc.w	1129,L_Dev.Error
+	dc.w	0,0			; End of the conversion table
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;	Relocation des recoltes de parametres
+;	Relocate the parameter-collection routines.
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+Library_GetParams
+; - - - - - - - - - - - - -
+	movem.l	d2-d7/a2-a6,-(sp)	; Preserve the caller's registers
+	moveq	#0,d5			; Select the main library's parameter routines
+	lsl.w	#2,d0			; Convert the library slot to a table offset
+	beq.s	.Skip			; Slot zero is the main library
+	moveq	#20,d5			; Offset aux routines si ext / Select the extension entries
+.Skip	move.l	AdTokens(a5,d0.w),d0	; Get the selected library's token-table address
+	beq	Ll_Out			; Return success if the slot is empty
+	move.l	d0,a6			; Base des tokens explores / Address the token table
+	btst	#LBF_20,LB_Flags(a6)	; Une librarie 2.0??? / Is this a new-format library?
+	beq	.No20			; NON! / Skip parameter relocation for the old format
+
+	move.l	AdTokens(a5),a4		; Base des routines principales / Address the main library
+	JLea	L_Parameters,a3		; Routines de recolte / Address the parameter-collection table
+	move.l	a6,a2			; Start at the selected library's token table
+
+; 	Exploration de la table de tokens
+; 	Examine the token table.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+	move.w	(a2),d3			; Get the first token's routine-table offset
+.Loop
+; Disabled debugging check.
+;	move.l	4(a2),d0
+;	cmp.l	#"x mo",d0
+;	bne.s	.Skkk
+;	jsr	BugBug
+.Skkk
+	move.w	2(a2),d4		; Get the token's parameter and classification flags
+	beq.s	.Next			; Skip tokens without flags
+; Une instruction?
+; Is this an instruction?
+; ~~~~~~~~~~~~~~~~
+	move.w	d4,d1			; Copy the token flags
+	and.w	#%0000000000111111,d1	; Nombre de parametres / Extract the parameter count
+	move.w	d1,2(a2)		; Replace the token flags with the count
+	btst	#6,d4			; Does the original flag mark an instruction?
+	beq.s	.NoIns			; If not, skip instruction setup
+	move.w	d4,d2			; Pass the original flags to the handler
+	lea	-LB_Size(a6,d3.w),a1	; Address the instruction's routine-table entry
+	moveq	#0,d0			; Select instruction handling
+	bsr	.Rout			; Set up the parameter-collection routine
+.NoIns
+; Une fonction?
+; Is this a function?
+; ~~~~~~~~~~~~~
+	btst	#7,d4			; Does the original flag mark a function?
+	beq.s	.NoFunc			; If not, skip function setup
+	move.w	2(a2),d1		; Get the stored parameter count
+	move.w	d4,d2			; Pass the original flags to the handler
+	lea	-LB_Size-4(a6,d3.w),a1	; Address the function's routine-table entry
+	moveq	#2,d0			; Select function handling
+	bsr	.Rout			; Set up the parameter-collection routine
+.NoFunc
+; Suivante
+; Next token.
+; ~~~~~~~~
+.Next	addq.l	#4,a2			; Skip the token's two words
+.Ins	tst.b	(a2)+			; Scan the encoded name
+	bpl.s	.Ins			; Continue until its high-bit-set terminator
+.Ins2	tst.b	(a2)+			; Scan the encoded definition
+	bpl.s	.Ins2			; Continue until its high-bit-set terminator
+	move.l	a2,d0			; Get the address after the definition
+	and.w	#$0001,d0		; Check whether the address is odd
+	add.w	d0,a2			; Align to the next word boundary
+	move.w	(a2),d3			; Get the next token's routine-table offset
+	bne.s	.Loop			; Process it unless it is the table terminator
+.No20	moveq	#0,d0			; Return success, including for old-format libraries
+	bra	Ll_Out			; Restore registers and return
+
+;	Branche la routine
+;	Select and attach the parameter-collection routine.
+; ~~~~~~~~~~~~~~~~~~~~~~~~
+.Rout	and.w	#$7000,d2		; Isole le code / Extract the parameter-handling code
+	rol.w	#4,d2			; Pointe la table / Move the code into the low bits
+	lsl.w	#1,d2			; Form the jump-table offset
+	jmp	.Jmps(pc,d2.w)		; Branche a la routine / Select the handler
+.Jmps	bra.s	.Entier			; 0: integer
+	bra.s	.Float			; 1: float
+	bra.s	.FAngle			; 2: angle function
+	bra.s	.FMath			; 3: math function
+	bra.s	.Var			; 4: reserved variable
+.Float	tst.w	d1			; Des parametres? / Are there parameters?
+	beq.s	.Exit			; If not, no collector is attached
+	addq.w	#6,d1			; Float / Select the float entries
+	cmp.w	#6+6,d1			; Is the count within the table range?
+	bcs.s	.Doke			; If so, use this entry
+	moveq	#6+5,d1			; Otherwise use the final float entry
+	bra.s	.Doke			; Attach the selected collector
+.IVar	add.w	#12,d1			; Variable reservee en instruction / Select the reserved-variable entries
+	cmp.w	#12+6,d1		; Is the count within the table range?
+	bcs.s	.Doke			; If so, use this entry
+	moveq	#12+5,d1		; Otherwise use the final reserved-variable entry
+	bra.s	.Doke			; Attach the selected collector
+.FAngle	moveq	#0,d0			; Do not apply the function-entry adjustment
+	moveq	#18,d1			; Fonction angle / Select the angle collector
+	bra.s	.Doke			; Attach the selected collector
+.FMath	moveq	#0,d0			; Do not apply the function-entry adjustment
+	moveq	#19,d1			; Fonction math / Select the math collector
+	bra.s	.Doke			; Attach the selected collector
+.Var	tst.w	d0			; Variable reservee en fonction / Instruction or function?
+	beq.s	.IVar			; Use reserved-variable handling for an instruction
+.Entier	tst.w	d1			; Des parametres? / Are there parameters?
+	beq.s	.Exit			; If not, no collector is attached
+	cmp.w	#6,d1			; Entier / Is the count within the table range?
+	bcs.s	.Doke			; If so, use this entry
+	moveq	#5,d1			; Otherwise use the final integer entry
+; Doke l'adresse de la fonction
+; Store the function address.
+.Doke	add.w	d5,d1			; Plus offset general aux routines / Select main or extension entries
+	lsl.w	#1,d1			; Pointe la table des adresses / Form the word-table offset
+	move.w	0(a3,d1.w),d1		; Delta au debut / Get the collector's relative offset
+	sub.w	d0,d1			; Moins ADDQ.L #2,a6 si fonction / Adjust the function entry
+	ext.l	d1			; Sign-extend the offset
+	add.l	a3,d1			; Plus debut / Form the collector address
+	sub.l	a4,d1			; Moins base / Form its displacement from the main library
+	move.l	(a1),a0			; Adresse de la routine / Get the target routine address
+	move.w	CJsr(pc),d0		; Get the JSR opcode template
+	cmp.l	#"GetP",-(a0)		; Un espace pour parametres? / Is the placeholder present?
+	beq.s	.Ok			; Replace the placeholder if present
+	cmp.w	4(a0),d0		; Deja fait? / Does the routine already start with this JSR opcode?
+	beq.s	.Exit			; Leave it unchanged if so
+	illegal				; Trap if neither condition is met
+.Ok	move.w	d0,(a0)+		; Met le JSR / Write the JSR opcode
+	move.w	d1,(a0)+		; Doke le delta / Write the collector displacement
+	subq.l	#4,(a1)			; Recule la fonction / Point the routine entry at the inserted JSR
+.Exit	rts				; Return to the token loop
+
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+;				INITIALISATION D'UNE LIBRAIRIE
+;				INITIALIZE A LIBRARY
+; - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+Library_Init
+; - - - - - - - - - - - - - - - -
+	movem.l	d2-d7/a2-a6,-(sp)	; Preserve the caller's registers
+	lea	AdTokens(a5),a3		; Address the loaded-library table
+	move.w	d0,d1			; Save the library slot number
+	lsl.w	#2,d0			; Convert the slot to a table offset
+	move.l	0(a3,d0.w),d0		; Get the selected library
+	beq	Ll_Out			; Return success if the slot is empty
+	move.l	d0,a3			; Address the library's token table
+	subq.w	#1,d1			; Extension= number-1 / Compute the expected extension number
+	move.w	d1,-(sp)		; Preserve it across the initialization call
+	move.l	-LB_Size-4(a3),a0	; Adresse routine #0 / Get the initialization routine
+	move.l	LB_Command(a3),a1	; Command Line / Pass the library's initialization text
+	move.l	#"APex",d1		; Magic / Pass the AMOSPro signature
+	move.l	#VerNumber,d2		; Numero de version / Pass the AMOSPro version
+	jsr	(a0)			; Call the library initializer
+	move.w	(sp)+,d3		; Restore the expected extension number
+	tst.w	d0			; Refuse de charger... / Did the initializer return a negative word?
+	bpl.s	.Nomi			; If not, check the returned number
+	cmp.l	#"Asci",d1		; Un Message? / Did it identify an ASCII message?
+	bne	Ll_BadExt		; If not, return a bad-extension error
+	move.l	a0,d0			; Un message? / Copy the message address
+	bra	Ll_Mess			; Oui, / Enter the message path
+.Nomi	ext.w	d0			; Sign-extend the returned low byte to a word
+	cmp.w	d0,d3			; Bon numero d'extension? / Does it match the expected number?
+	bne	Ll_BadExt		; Return an error if it does not match
+	moveq	#0,d0			; Return success
+	bra	Ll_Out			; Restore registers and return
+; "Illegal" is the original comment, not an illegal instruction.
+; Ll_BadExt replaces D0 with error 2, so the supplied message is not returned.
+Ll_Mess	bra	Ll_BadExt		; Illegal / Return a bad-extension error; the message address is discarded
+
+
+; Passe � le prochaine instruction
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; Advance to the next token.
+Ll_TkNext
+	addq.l	#4,a0			; Skip the token's two words
+.Loop1	tst.b	(a0)+			; Scan the encoded name
+	bpl.s	.Loop1			; Continue until its high-bit-set terminator
+.Loop2	tst.b	(a0)+			; Scan the encoded definition
+	bpl.s	.Loop2			; Continue until its high-bit-set terminator
+	move.w	a0,d0			; Get the low bits of the address
+	and.w	#$0001,d0		; Check whether the address is odd
+	add.w	d0,a0			; Align to the next word boundary
+	rts				; Return with A0 pointing to the next token
+
+; Erreurs lors du chargement
+; Errors during loading.
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+TheEnd_Badext
+	lea	Panic_Badext(pc),a0	; Select the extension-load error message
+	bra.s	TheEndM			; Save the message and exit
+TheEnd_APSystem
+	lea	Panic_APSystem(pc),a0	; Select the missing-APSystem error message
+	bra.s	TheEndM			; Save the message and exit
+TheEnd_Cantread
+	lea	Panic_Cantread(pc),a0	; Select the system-file read error message
+TheEndM	move.l	a0,Panic		; Save the selected panic message
+	jmp	TheEnd			; Enter the common cleanup path
+
+; Erreur avec datazone non r�serv�e
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; Fatal error before the data area has been allocated.
+Boot_Fatal
+; Libere amos.library s'il faut
+; Unload amos.library if it was loaded.
+	move.l	SP_DosBase(sp),a6	; Load the DOS library base
+	move.l	SP_WSegment(sp),d1	; Get the saved segment list
+	beq.s	.Skip			; Skip unloading if no segment was loaded
+; _LVOUnLoadSeg()
+;   Library name: dos.library
+;   Short description: Unload a segment list
+;   C declaration: void UnLoadSeg(BPTR segList);
+;   Assembler register usage: UnLoadSeg(segList)
+;                                         D1
+;   Input clarifications: segList - BPTR returned by LoadSeg
+;   Results: none
+	jsr	_LVOUnLoadSeg(a6)	; Unload the saved segment list
+; Affiche le message d'erreur
+; Display the error message.
+.Skip	move.l	SP_DosBase(sp),a3	; Pass the DOS library base
+	move.l	SP_IntBase(sp),a4	; Pass the Intuition library base
+	move.l	SP_Message(sp),d7	; Pass the Workbench startup message, if present
+	jsr	Panic_Message		; Display the saved panic using the appropriate interface
+; Ferme DOS / INTUITION
+; Close DOS and Intuition.
+	move.l	$4.w,a6			; Load the Exec library base
+	move.l	SP_DosBase(sp),a1	; Pass the DOS library base
+; _LVOCloseLibrary()
+;   Library name: exec.library
+;   Short description: Release an opened library
+;   C declaration: void CloseLibrary(struct Library *library);
+;   Assembler register usage: CloseLibrary(library)
+;                                              A1
+;   Input clarifications: library - library base returned by OpenLibrary
+;   Results: none
+	jsr	_LVOCloseLibrary(a6)	; Close DOS
+	move.l	SP_IntBase(sp),a1	; Pass the Intuition library base
+; _LVOCloseLibrary()
+;   Library name: exec.library
+;   Short description: Release an opened library
+;   C declaration: void CloseLibrary(struct Library *library);
+;   Assembler register usage: CloseLibrary(library)
+;                                              A1
+;   Input clarifications: A1 is the Intuition library base saved at startup
+;   Results: none
+	jsr	_LVOCloseLibrary(a6)	; Close Intuition
+; On peut maintenant sortir!
+; We can now exit.
+	move.l	SP_Message(sp),d7	; Pass the Workbench startup message for the exit path
+; Va a la sortie generale!
+; Go to the common exit.
+	jmp	Get_Out			; Restore the stack and reply to Workbench if needed
+
+
+;		Data initialisation
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Nom_W		ds.b	32		; Reserved bytes; no use found in this source.
+; NDatas2 has no terminator: NDatas1 immediately follows, forming the S: path.
+; Startup tries NDatas1, NDatas3, then NDatas2 unless -C supplied a name.
+NDatas2		dc.b 	"s:"		; Prefix for the S: assign.
+NDatas1		dc.b 	"AMOSPro_Interpreter_Config",0 ; Default name and S: path suffix.
+NDatas3		dc.b 	"s/AMOSPro_Interpreter_Config",0 ; Relative s-directory candidate.
+; LoadSeg tries LibName2, LibName3, then LibName1.
+LibName1	dc.b	"libs:amos.library",0	; Final candidate via the LIBS: assign.
+LibName2	dc.b	"APSystem/amos.library",0 ; First candidate relative to the current directory.
+LibName3	dc.b	"libs/amos.library",0	; Second relative candidate.
+IconName:	dc.b 	"icon.library",0	; Library name passed to OpenLibrary.
+FloatName:	dc.b 	"mathffp.library",0	; Floating-point library name.
+IntName:	dc.b 	"intuition.library",0	; Intuition library name.
+GfxName:	dc.b 	"graphics.library",0	; Graphics library name.
+
+; AutoAssigns checks for the command, then builds command lines from the prefix.
+; Each Ass entry contains a NUL-terminated assign name followed by its target.
+; The system target is empty; it is attempted only after another assign attempt.
+; Amiga automatic assigns are not the chosen Windows mechanism; resource
+; locations and any Windows-compatible aliases remain separate decisions.
+AssInst		dc.b	"c:assign",0	; Command name for the existence check.
+AssCall		dc.b	"c:assign ",0	; Command-line prefix including a trailing space.
+Ass0		dc.b	"AMOSPro_System:",0
+		dc.b	0		; Empty target after the system assign name.
+Ass1		dc.b	"AMOSPro_Accessories:",0
+		dc.b	"Accessories",0	; Target directory name.
+Ass2		dc.b	"AMOSPro_Productivity1:",0
+		dc.b	"Productivity1",0
+Ass3		dc.b	"AMOSPro_Productivity2:",0
+		dc.b	"Productivity2",0
+Ass4		dc.b	"AMOSPro_Tutorial:",0
+		dc.b	"Tutorial",0
+Ass5		dc.b	"AMOSPro_Examples:",0
+		dc.b	"Examples",0
+Ass6		dc.b	"AMOSPro_Compiler:",0
+		dc.b	"Compiler",0
+Ass7		dc.b	"AMOSPro_Extras:",0
+		dc.b	"Extras",0
+AssCon		dc.b	"NIL:",0	; Input/output device used for assign commands.
+
+;		Messages d'erreur d'alerte / Alert error messages
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; These NUL-terminated strings are selected by startup error paths.
+Panic_APSystem	dc.b	"Cannot find APSystem folder.",0
+Panic_Lib	dc.b	"Cannot find AMOS.library.",0
+Panic_Config	dc.b	"Cannot find AMOSPro_Interpreter_Config.",0
+Panic_Command	dc.b	"Bad command line.",0
+Panic_Cantread	dc.b	"Cannot read system files: check APSystem folder.",0
+Panic_Badext	dc.b	"Cannot load extension: use default interpreter config.",0
+Panic_Version	dc.b	"I need AMOS.library V2.0 or over!",0
+		even			; Align the following data to a word boundary.
+
+;		Adresses des routines accessibles aux extensions / Addresses of routines accessible to extensions
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; The included word-index/longword-address pairs patch internal library entries
+; during Library_Patch; the list ends with a zero index.
+; The Windows build generates this include from +ILib.s via Make_Labels.py.
+AMOSJmps	Include	"+Internal_Jumps.s"

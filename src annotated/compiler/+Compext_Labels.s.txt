@@ -1,0 +1,43 @@
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; compiler\+Compext.s, list of the library functions on the 22-07-2024 19:53:53
+;
+; ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+; Generated routine indices, not Amiga OS library-vector offsets.
+; Library_Digest derives these labels from compiler\+CompExt.s declarations;
+; the Windows build uses c\Library_Digest.py via compiler\acompext.cmd.
+L_Cmp_Cold:		set	0	; Register extension state and stop callback at cold start.
+L_CmpCall:		set	1	; Report that AMOS 1.3 compiled procedures cannot run here.
+L_CmpOpt:		set	2	; COMP OPTIONS handler; returns without changing options.
+L_Compile1:		set	3	; Load the default compiler if needed and compile a command string.
+L_Compile2:		set	4	; Set compiler parameters or start, continue or stop compilation.
+L_CompErr:		set	5	; Return the saved compiler error text as an AMOS string.
+L_Rien:			set	6	; No-op handler for COMP TEST and its ON/OFF forms.
+L_CompLoad0:		set	7	; Prepare the default APCmp path and load the compiler.
+L_CompLoad1:		set	8	; Prepare a supplied compiler filename and load it.
+L_CLoad:		set	9	; Load and validate an APCmp segment unless already loaded.
+L_CompDel:		set	10	; Unload the compiler segment and clear its saved pointers.
+L_FCall:		set	11	; Report an illegal function call.
+L_NFound:		set	12	; Report file not found.
+L_OOMem:		set	13	; Report out of memory.
+L_Errdisc:		set	14	; Dispatch the current DOS disk error.
+L_CompHere:		set	15	; Return whether a compiler segment is loaded.
+L_FinComp:		set	16	; Save compiler results and any returned error text.
+L_CompSize:		set	17	; Return successive saved compiler results, then zero.
+; PowerPacker bank formats and the separate Squasher format need compatibility
+; and licensing review before choosing Windows support or replacement.
+L_InppLoad1:		set	18	; Load a packed bank using the default destination behavior.
+L_InppLoad2:		set	19	; Load a packed bank with a supplied number or option.
+L_ppLoad:		set	20	; Open the file, load the packed bank and notify bank changes.
+L_ppBnk_Load:		set	21	; Read, unpack and install an ordinary, sprite or icon bank.
+L_LoadUncrunch:		set	22	; Read PP20 data and call PowerPacker decompression.
+L_InppSave2:		set	23	; Save a packed bank using default efficiency 2.
+L_InppSave3:		set	24	; Serialize and save a bank using the supplied efficiency.
+L_Crunche:		set	25	; Compress a buffer using a PowerPacker crunch context.
+L_FreeCrunchInfo:	set	26	; Free and clear the saved PowerPacker crunch context.
+L_Openpplib:		set	27	; Open or reuse powerpacker.library version 35 or newer.
+L_Closepplib:		set	28	; Free the crunch context and close the PowerPacker library.
+L_Squash:		set	29	; Validate arguments and invoke the built-in Squasher.
+L_UnSquash:		set	30	; Invoke the built-in Unsquasher and return its result.
+L_Sq:			set	31	; Shared built-in Squasher/Unsquasher entry.
+L_Custom:		set	32	; Dispatch a selected compiler-extension error message.
+L_NoErrors:		set	33	; Dispatch an extension error using no-message mode.
